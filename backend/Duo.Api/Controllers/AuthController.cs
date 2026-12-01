@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 using DomainUser = Duo.Domain.Entities.User;
 
@@ -47,7 +48,6 @@ public class AuthController : ControllerBase
     [EnableRateLimiting("auth")]
     public async Task<IActionResult> Register(
         RegisterRequest request,
-        [FromServices] IConfiguration configuration,
         [FromServices] IWebHostEnvironment environment)
     {
         // Never expose unverified self-registration in production.
@@ -102,13 +102,25 @@ public class AuthController : ControllerBase
             LockoutEnabled = true
         };
 
-        var result = await _userManager.CreateAsync(
-            applicationUser,
-            request.Password);
+        IdentityResult result;
+        try
+        {
+            result = await _userManager.CreateAsync(applicationUser, request.Password);
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException pg &&
+            pg.SqlState == PostgresErrorCodes.UniqueViolation)
+        {
+            await transaction.RollbackAsync();
+            return _email.RequiresVerification
+                ? Accepted(new { message = "Se o endereco puder ser cadastrado, siga as instrucoes no e-mail.", requiresVerification = true })
+                : Conflict(new { message = "Nao foi possivel criar esta conta." });
+        }
 
         if (!result.Succeeded)
         {
             await transaction.RollbackAsync();
+            if (_email.RequiresVerification && result.Errors.Any(e => e.Code == "DuplicateEmail" || e.Code == "DuplicateUserName"))
+                return Accepted(new { message = "Se o endereco puder ser cadastrado, siga as instrucoes no e-mail.", requiresVerification = true });
 
             return BadRequest(new
             {
