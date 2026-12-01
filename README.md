@@ -88,8 +88,9 @@ Encerrei esta etapa com a exportação de dados integrada à branch principal (P
 | --- | --- | --- |
 | Cartões de crédito | [feature/credit-cards — #14](https://github.com/igorribeir0/DUO/pull/14) | Implementado em branch; falta gerar/revisar migration e testar |
 | Personalização do perfil e do casal | [feature/duo-personalization — #15](https://github.com/igorribeir0/DUO/pull/15) | Implementado em branch; testes e armazenamento privado de fotos pendentes |
-| DUO Admin local | [feature/secure-admin-local — #16](https://github.com/igorribeir0/DUO/pull/16) | Em configuração e validação da conta proprietária |
+| DUO Admin local | [feature/secure-admin-local — #16](https://github.com/igorribeir0/DUO/pull/16) | Em configuração; revogação de sessões, desbloqueio e recuperação obrigatória implementados, ainda não testados |
 | DUO Insights / Minha evolução | [feature/financial-insights — #17](https://github.com/igorribeir0/DUO/pull/17) | Implementado em branch; build e testes pendentes; sem migration |
+| Metas e sonhos | [feature/financial-goals — #19](https://github.com/igorribeir0/DUO/pull/19) | Implementado em branch; migration, build e testes pendentes |
 
 As funcionalidades acima ainda não estão integradas à main. Cada PR possui instruções de teste próprias na pasta frontend. A configuração do domínio, do envio de e-mails, dos backups e a prontidão da implantação pública ainda precisam de confirmação. Não considero o ambiente aberto ao público até concluir essas validações.
 
@@ -131,15 +132,37 @@ Reinicio o backend em Development, faço login com a conta autorizada e acesso M
 
 Preciso validar também a recusa de acesso por outras contas, códigos inválidos, expiração da sessão administrativa e auditoria. Não exponho a área administrativa local em um domínio público.
 
+### Manutenção administrativa de contas
+
+Adicionei revogação de sessões, desbloqueio e redefinição obrigatória de senha ao PR #16. Essas ações requerem uma sessão administrativa válida, justificativa e confirmação da conta. O titular define a nova senha através de link enviado ao e-mail confirmado. A senha anterior é invalidada e o envio pode precisar ser repetido se o provedor falhar. Não há senha recuperável nem autenticação como cliente pelo administrador.
+
+Para testar somente em um banco isolado, posso habilitar a flag local `Duo:Admin:AllowAccountMaintenance` seguindo `frontend/ADMIN-SECURITY-TESTS.md`. A área administrativa continua bloqueada em produção. Não uso a base de clientes para testes.
+
 ## Próximas etapas
 
 - Finalizar a configuração e testar o DUO Admin local.
 - Validar os módulos de cartões, personalização e Insights e reconciliar alterações compartilhadas antes dos merges.
 - Gerar e revisar a migration dos cartões em banco isolado; preparar backup e testar restauração antes de qualquer mudança no banco de produção.
-- Desenvolver metas financeiras pessoais e compartilhadas, com histórico de contribuições.
+- Validar metas financeiras pessoais e compartilhadas e o histórico de contribuições; gerar/revisar migration e integrar com as demais funcionalidades.
 - Desenvolver contas a pagar e receber, despesas recorrentes e calendário financeiro.
 - Evoluir a experiência do casal, relatórios e notificações.
 - Confirmar domínio, HTTPS, envio de e-mails e demais requisitos de privacidade, segurança e publicação.
+
+## Checklist para receber clientes
+
+Antes de abrir o cadastro público, preciso concluir os seguintes pontos:
+
+- [ ] Compilar e testar todos os PRs, validar conflitos e gerar migrations finais.
+- [ ] Validar isolamento de dados entre usuários, casais atuais e antigos, autorização de todas as APIs e concorrência em operações financeiras.
+- [ ] Realizar backup e restauração testados do PostgreSQL, incluindo chaves de proteção de dados e armazenamento privado de fotos.
+- [ ] Confirmar domínio e HTTPS, configurar o provedor de e-mail e testar confirmação de conta e recuperação, inclusive após redeploy.
+- [ ] Garantir proteção da origem e separar o plano administrativo da aplicação pública, com MFA, autorização independente e auditoria durável. A versão local não atende ainda a esse requisito.
+- [ ] Definir procedimentos de suporte, incidentes, retenção e exclusão de dados, aviso de privacidade e termos de uso; revisar requisitos aplicáveis da LGPD antes da abertura.
+- [ ] Implementar e testar contas a pagar/receber, recorrências e calendário; decidir escopo mínimo de lançamento e deixar recursos não validados fora da versão publicada.
+- [ ] Testar instalação e usabilidade móvel, acessibilidade, monitoramento, alertas, capacidade e rollback.
+- [ ] Realizar piloto controlado com contas de teste, corrigir falhas e somente então autorizar a abertura dos cadastros.
+
+Ainda não executei os builds, migrations, deploys ou testes de integração dos novos PRs. Registro fechado no ambiente de produção até autorização e validação.
 
 ## Status
 
