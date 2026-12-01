@@ -311,9 +311,12 @@ public class CouplesController : ControllerBase
         if (userId == null)
             return Unauthorized();
 
+        return await ExecuteAtomicAsync(async () =>
+        {
         var membership = await _context.CoupleMembers
             .FirstOrDefaultAsync(x =>
                 x.UserId == userId.Value &&
+                x.CoupleId == request.CoupleId &&
                 x.IsActive &&
                 x.Couple.IsActive &&
                 x.Couple.LinkedAt != null);
@@ -341,10 +344,11 @@ public class CouplesController : ControllerBase
             membership.ShareIncome,
             membership.ShareExpenses
         });
+        });
     }
 
     [HttpPost("cancel")]
-    public async Task<IActionResult> Cancel()
+    public async Task<IActionResult> Cancel([FromQuery] Guid? coupleId = null)
     {
         var userId = await CurrentUser
             .GetActiveUserIdAsync(User, _context);
@@ -358,6 +362,7 @@ public class CouplesController : ControllerBase
                 .Include(x => x.Couple)
                 .FirstOrDefaultAsync(x =>
                     x.UserId == userId.Value &&
+                    (!coupleId.HasValue || x.CoupleId == coupleId.Value) &&
                     x.IsActive &&
                     x.Couple.IsActive);
 
