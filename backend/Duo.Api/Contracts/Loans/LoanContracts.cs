@@ -13,6 +13,8 @@ public class CreateLoanRequest
 
     public DateOnly? DueDate { get; set; }
 
+    public Guid? SourceWalletId { get; set; }
+
     [Required]
     [MinLength(1)]
     [MaxLength(50)]
@@ -30,6 +32,8 @@ public class CreateLoanItemRequest
 
 public class LoanEventRequest
 {
+    public Guid? WalletId { get; set; }
+    public DateTime? ExpectedUpdatedAt { get; set; }
     public decimal Amount { get; set; }
 
     [StringLength(500)]
