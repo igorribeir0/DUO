@@ -59,7 +59,9 @@ public record WalletResponse(
     decimal InitialBalance,
     decimal Balance,
     string Currency,
-    string Color
+    string Color,
+    bool IsActive = true,
+    DateTime? UpdatedAt = null
 );
 
 public class UpdateTransactionRequest : CreateTransactionRequest
@@ -80,4 +82,20 @@ public class CreateTransferRequest
 
     [StringLength(1000)]
     public string? Notes { get; set; }
+}
+
+public class UpdateWalletRequest
+{
+    [Required, StringLength(100)]
+    public string Name { get; set; } = string.Empty;
+    public WalletType Type { get; set; }
+    [Required, StringLength(20)]
+    public string Color { get; set; } = "#173F35";
+    public DateTime? ExpectedUpdatedAt { get; set; }
+}
+
+public class WalletStatusRequest
+{
+    public bool IsActive { get; set; }
+    public DateTime? ExpectedUpdatedAt { get; set; }
 }

@@ -129,7 +129,8 @@ public class TransactionsController : ControllerBase
     public async Task<IActionResult> Get(
         [FromQuery] string? month = null,
         [FromQuery] int page = 1,
-        [FromQuery] int pageSize = 50)
+        [FromQuery] int pageSize = 50,
+        [FromQuery] Guid? walletId = null)
     {
         var userId = await CurrentUser
             .GetActiveUserIdAsync(User, _context);
@@ -165,6 +166,13 @@ public class TransactionsController : ControllerBase
                 x.IsConfirmed &&
                 x.TransactionDate >= start &&
                 x.TransactionDate < end);
+
+        if (walletId.HasValue)
+        {
+            if (!await _context.Wallets.AnyAsync(x => x.Id == walletId.Value && x.UserId == userId.Value))
+                return NotFound();
+            query = query.Where(x => x.WalletId == walletId.Value);
+        }
 
         var total = await query.CountAsync();
 

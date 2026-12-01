@@ -21,6 +21,10 @@ interface Wallet {
   name: string;
   balance: number;
   color: string;
+  type: number;
+  initialBalance: number;
+  isActive: boolean;
+  updatedAt: string | null;
 }
 
 interface Transaction {
@@ -158,6 +162,11 @@ export class DuoShell {
   privacy: Privacy = { shareBalance: false, shareIncome: false, shareExpenses: false };
   loanForm = { description: '', notes: '', dueDate: '', items: [{ description: '', amount: null as number | null }] };
   eventForm: { loanId: string; itemId: string; kind: 'repayment' | 'forgive'; amount: number | null; description: string; limit: number } | null = null;
+  readonly allWallets = signal<Wallet[]>([]);
+  readonly loanPostings = signal<{ loanId: string; sourceId: string; repayment: boolean; walletId: string; walletName: string }[]>([]);
+  editingWallet: Wallet | null = null;
+  statementWalletId = '';
+  postingForm: { loanId: string; sourceId: string; repayment: boolean; walletId: string; amount: number; incoming: boolean } | null = null;
   readonly categories = signal<Category[]>([]);
   readonly statement = signal<Statement | null>(null);
   statementMonth = '';
@@ -186,6 +195,16 @@ export class DuoShell {
   }
 
   walletLabel(wallet: Wallet): string {
+    const name = wallet.name.toLowerCase();
+    if (name.includes('nubank')) return 'Nu';
+    if (name.includes('inter')) return 'IN';
+    if (name.includes('pagbank')) return 'PB';
+    if (name.includes('itaú') || name.includes('itau')) return 'IT';
+    if (name.includes('bradesco')) return 'BR';
+    if (name.includes('santander')) return 'SA';
+    if (name.includes('caixa')) return 'CX';
+    if (name.includes('sicoob')) return 'SC';
+    if (name.includes('picpay')) return 'PP';
     return wallet.name.trim().slice(0, 2).toUpperCase() || 'R$';
   }
   readonly dashboard = signal<Dashboard | null>(null);
@@ -210,18 +229,22 @@ export class DuoShell {
     this.clearCoupleSummary();
     const session = this.session;
     const options = this.authHeaders();
-    const [dashboard, couple, loanData, categories, statement] = await Promise.all([
+    const [dashboard, couple, loanData, categories, statement, allWallets, postings] = await Promise.all([
       firstValueFrom(this.http.get<Dashboard>('/api/dashboard', options)),
       firstValueFrom(this.http.get<Couple>('/api/couples/me', options)),
       firstValueFrom(this.http.get<{ loans: Loan[] }>('/api/loans?pageSize=100', options)),
       firstValueFrom(this.http.get<Category[]>('/api/categories', options)),
-      this.fetchStatement(1)
+      this.fetchStatement(1),
+      firstValueFrom(this.http.get<Wallet[]>('/api/wallets?includeArchived=true', options)),
+      firstValueFrom(this.http.get<{ loanId: string; sourceId: string; repayment: boolean; walletId: string; walletName: string }[]>('/api/loans/wallet-postings', options))
     ]);
     if (session !== this.session) return;
     this.dashboard.set(dashboard);
     this.couple.set(couple);
     this.loans.set(loanData.loans);
     this.categories.set(categories);
+    this.allWallets.set(allWallets);
+    this.loanPostings.set(postings);
     this.statement.set(statement);
     this.statementMonth = statement.month;
     this.privacy = { ...(couple.privacy ?? { shareBalance: false, shareIncome: false, shareExpenses: false }) };
@@ -349,6 +372,11 @@ export class DuoShell {
     this.clearCoupleSummary();
     this.loans.set([]);
     this.categories.set([]);
+    this.allWallets.set([]);
+    this.loanPostings.set([]);
+    this.statementWalletId = '';
+    this.postingForm = null;
+    this.editingWallet = null;
     this.statement.set(null);
     this.statementMonth = '';
     this.invitation.set(null);
@@ -385,6 +413,7 @@ export class DuoShell {
     if (this.loading()) return;
     this.loanView = view;
     this.eventForm = null;
+    this.postingForm = null;
   }
 
   get visibleLoans(): Loan[] {
@@ -411,6 +440,8 @@ export class DuoShell {
     window.scrollTo({ top: 0, behavior: 'auto' });
     this.panel = '';
     this.editingEntry = null;
+    this.editingWallet = null;
+    this.postingForm = null;
     this.eventForm = null;
     if (tab === 'couple') void this.reload();
   }
@@ -418,6 +449,8 @@ export class DuoShell {
   openPanel(panel: typeof this.panel, type = 2): void {
     this.clearCoupleSummary();
     this.editingEntry = null;
+    this.editingWallet = null;
+    if (panel === 'wallet') this.walletForm = { name: '', type: 4, initialBalance: 0, color: '#173f35' };
     this.panel = panel;
     this.tab = panel === 'loan' ? 'loans' : 'finance';
     this.financeView = panel === 'wallet' ? 'wallets' : panel === 'category' ? 'categories' : 'statement';
@@ -437,6 +470,7 @@ export class DuoShell {
   closePanel(): void {
     this.panel = '';
     this.editingEntry = null;
+    this.editingWallet = null;
     window.scrollTo({ top: 0, behavior: 'auto' });
   }
 
@@ -467,7 +501,8 @@ export class DuoShell {
 
   private fetchStatement(page: number): Promise<Statement> {
     const month = this.statementMonth ? '&month=' + encodeURIComponent(this.statementMonth) : '';
-    return firstValueFrom(this.http.get<Statement>('/api/transactions?pageSize=20&page=' + page + month, this.authHeaders()));
+    const wallet = this.statementWalletId ? '&walletId=' + encodeURIComponent(this.statementWalletId) : '';
+    return firstValueFrom(this.http.get<Statement>('/api/transactions?pageSize=20&page=' + page + month + wallet, this.authHeaders()));
   }
 
   async loadStatement(page = 1): Promise<void> {
@@ -534,12 +569,55 @@ export class DuoShell {
     return firstValueFrom(this.http.post<T>('/api/' + path, body, this.authHeaders()));
   }
 
+  openWalletStatement(wallet: Wallet): void {
+    this.selectFinance('statement');
+    this.statementWalletId = wallet.id;
+    void this.loadStatement();
+  }
+
+  editWallet(wallet: Wallet): void {
+    this.openPanel('wallet');
+    this.editingWallet = wallet;
+    this.walletForm = { name: wallet.name, type: wallet.type, initialBalance: wallet.initialBalance, color: wallet.color };
+  }
+
+  setWalletStatus(wallet: Wallet): void {
+    if (wallet.isActive && wallet.balance !== 0) return this.invalid('Zere o saldo antes de arquivar.');
+    if (!window.confirm(wallet.isActive ? 'Arquivar esta carteira? O histórico será mantido.' : 'Reativar esta carteira?')) return;
+    void this.mutate(() => firstValueFrom(this.http.put('/api/wallets/' + wallet.id + '/status',
+      { isActive: !wallet.isActive, expectedUpdatedAt: wallet.updatedAt }, this.authHeaders())),
+      wallet.isActive ? 'Carteira arquivada.' : 'Carteira reativada.');
+  }
+
+  postingName(loanId: string, sourceId: string, repayment: boolean): string | null {
+    return this.loanPostings().find(p => p.loanId === loanId && p.sourceId === sourceId && p.repayment === repayment)?.walletName ?? null;
+  }
+
+  canPostLoan(loan: Loan): boolean {
+    return ['Open', 'PartiallySettled', 'Settled'].includes(loan.status);
+  }
+
+  startPosting(loan: Loan, sourceId: string, amount: number, repayment: boolean): void {
+    this.postingForm = { loanId: loan.id, sourceId, repayment, amount,
+      incoming: repayment ? loan.isLender : !loan.isLender, walletId: '' };
+    window.requestAnimationFrame(() => document.getElementById('postingWallet' + loan.id)?.scrollIntoView({ block: 'center' }));
+  }
+
+  savePosting(): void {
+    const f = this.postingForm;
+    if (!f || !f.walletId) return this.invalid('Selecione sua carteira.');
+    if (!window.confirm('Confirme que este dinheiro realmente ' + (f.incoming ? 'entrou' : 'saiu') + ' da sua carteira e ainda não foi lançado no DUO.')) return;
+    void this.mutate(() => this.post('loans/' + f.loanId + '/wallet-postings/' + f.sourceId + '?repayment=' + f.repayment,
+      { walletId: f.walletId }), 'Valor registrado na carteira.', () => this.postingForm = null);
+  }
+
   createWallet(): void {
     const f = this.walletForm;
     if (!f.name.trim() || !this.validAmount(f.initialBalance, true)) return this.invalid('Informe o nome e um saldo inicial válido.');
-    void this.mutate(() => this.post('wallets', { ...f, name: f.name.trim() }), 'Carteira criada.', () => {
+    const entry = this.editingWallet;
+    void this.mutate(() => entry ? firstValueFrom(this.http.put('/api/wallets/' + entry.id, { name: f.name.trim(), type: f.type, color: f.color, expectedUpdatedAt: entry.updatedAt }, this.authHeaders())) : this.post('wallets', { ...f, name: f.name.trim() }), entry ? 'Carteira atualizada.' : 'Carteira criada.', () => {
       this.walletForm = { name: '', type: 4, initialBalance: 0, color: '#173f35' };
-      this.panel = '';
+      this.closePanel();
     });
   }
 

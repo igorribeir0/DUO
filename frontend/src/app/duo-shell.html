@@ -76,7 +76,7 @@
     @if (tab === 'finance' && panel) {
       <section class="editor focused-editor">
         <div class="item-heading">
-          <h3>{{ panel === 'wallet' ? 'Nova carteira' : panel === 'category' ? 'Nova categoria' : panel === 'transfer' ? 'Transferir entre carteiras' : editingEntry ? 'Editar movimentação' : transactionForm.type === 1 ? 'Nova receita' : 'Nova despesa' }}</h3>
+          <h3>{{ panel === 'wallet' ? (editingWallet ? 'Editar carteira' : 'Nova carteira') : panel === 'category' ? 'Nova categoria' : panel === 'transfer' ? 'Transferir entre carteiras' : editingEntry ? 'Editar movimentação' : transactionForm.type === 1 ? 'Nova receita' : 'Nova despesa' }}</h3>
           <button class="secondary" [disabled]="loading()" (click)="closePanel()">Voltar</button>
         </div>
         @if (panel === 'wallet') {
@@ -89,8 +89,12 @@
               <option [ngValue]="3">Dinheiro</option><option [ngValue]="4">Conta digital</option>
               <option [ngValue]="5">Investimento</option><option [ngValue]="6">Outros</option>
             </select>
-            <label for="initialBalance">Saldo inicial (R$)</label>
-            <input id="initialBalance" name="initialBalance" type="number" step="0.01" [(ngModel)]="walletForm.initialBalance" required>
+            @if (!editingWallet) {
+              <label for="initialBalance">Saldo inicial (R$)</label>
+              <input id="initialBalance" name="initialBalance" type="number" step="0.01" [(ngModel)]="walletForm.initialBalance" required>
+            } @else {
+              <p class="hint">O saldo inicial fica preservado para não reescrever o histórico financeiro.</p>
+            }
             <label for="walletColor">Cor</label>
             <input id="walletColor" name="walletColor" type="color" [(ngModel)]="walletForm.color">
             <button class="primary" [disabled]="wf.invalid || loading() || needsRefresh()">Salvar carteira</button>
@@ -216,7 +220,7 @@
         }
       </div>
 
-      @for (wallet of (tab === 'home' ? data.wallets.slice(0, 3) : data.wallets); track wallet.id) {
+      @for (wallet of (tab === 'home' ? data.wallets.slice(0, 3) : allWallets()); track wallet.id) {
         <article class="item">
           <span
             class="wallet-icon"
@@ -226,7 +230,15 @@
 
           <div class="item-content">
             <strong>{{ wallet.name }}</strong>
-            <small>Carteira individual</small>
+            <small>{{ wallet.isActive ? 'Carteira individual' : 'Arquivada' }}</small>
+            @if (tab === 'finance') {
+              <div class="entry-actions">
+                <button class="secondary" [disabled]="loading()" (click)="openWalletStatement(wallet)">Extrato</button>
+                <button class="secondary" [disabled]="loading() || needsRefresh()" (click)="editWallet(wallet)">Editar</button>
+                <button class="secondary" [disabled]="loading() || needsRefresh() || (wallet.isActive && wallet.balance !== 0)" (click)="setWalletStatus(wallet)">{{ wallet.isActive ? 'Arquivar' : 'Reativar' }}</button>
+              </div>
+              @if (wallet.isActive && wallet.balance !== 0) { <small>Zere o saldo para arquivar.</small> }
+            }
           </div>
 
           <strong>{{ wallet.balance | currency:'BRL' }}</strong>
@@ -276,6 +288,11 @@
       <section class="section editor statement-editor">
         <h3>Extrato mensal</h3>
         <form (ngSubmit)="loadStatement()">
+          <label for="statementWallet">Carteira</label>
+          <select id="statementWallet" name="statementWallet" [(ngModel)]="statementWalletId">
+            <option value="">Todas as carteiras</option>
+            @for (wallet of allWallets(); track wallet.id) { <option [value]="wallet.id">{{ wallet.name }}{{ wallet.isActive ? '' : ' (arquivada)' }}</option> }
+          </select>
           <label for="statementMonth">Mês de referência</label>
           <input id="statementMonth" name="statementMonth" type="month" [(ngModel)]="statementMonth">
           <button class="secondary" [disabled]="loading()">Consultar</button>
@@ -443,7 +460,7 @@
         }
       </div>
       @if (!panel) {
-        <p class="hint">Acompanhe o que você emprestou e o que precisa devolver. Os valores não alteram suas carteiras.</p>
+        <p class="hint">Registre entradas e saídas reais na sua carteira a partir dos itens e das devoluções confirmadas. Perdoar dívida não movimenta dinheiro.</p>
         <nav class="subnav" aria-label="Status de empréstimos">
           <button [class.active]="loanView === 'active'" [attr.aria-current]="loanView === 'active' ? 'page' : null" [disabled]="loading()" (click)="selectLoanView('active')">Em aberto</button>
           <button [class.active]="loanView === 'pending'" [attr.aria-current]="loanView === 'pending' ? 'page' : null" [disabled]="loading()" (click)="selectLoanView('pending')">Pendentes @if (pendingLoanCount > 0) { <span class="count">{{ pendingLoanCount }}</span> }</button>
@@ -453,7 +470,7 @@
       @if (panel === 'loan') {
         <section class="editor">
           <div class="item-heading"><h3>Novo empréstimo</h3><button class="secondary" [disabled]="loading()" (click)="closePanel()">Fechar</button></div>
-          <p class="hint">A outra pessoa deverá confirmar a dívida. Esta operação não altera os saldos das carteiras.</p>
+          <p class="hint">A outra pessoa deverá confirmar a dívida. Depois da confirmação, cada pessoa pode registrar as entradas ou saídas reais na própria carteira.</p>
           <form #lf="ngForm" (ngSubmit)="createLoan()">
             <label for="loanDescription">Descrição</label>
             <input id="loanDescription" name="loanDescription" [(ngModel)]="loanForm.description" required maxlength="250">
@@ -553,6 +570,14 @@
                   · Original: {{ item.amount | currency:'BRL' }}
                 </small>
 
+                @if (canPostLoan(loan)) {
+                  @if (postingName(loan.id, item.id, false); as walletName) {
+                    <p class="hint">Registrado na carteira: {{ walletName }}</p>
+                  } @else {
+                    <button class="secondary" [disabled]="loading() || needsRefresh()" (click)="startPosting(loan, item.id, item.amount, false)">{{ loan.isLender ? 'Registrar saída na carteira' : 'Registrar entrada na carteira' }}</button>
+                  }
+                }
+
                 @if (tab === 'loans' && loan.isLender && (loan.status === 'Open' || loan.status === 'PartiallySettled') && !item.isSettled) {
                   <div class="quick-actions">
                     <button class="secondary" [disabled]="loading() || needsRefresh()" (click)="startEvent(loan, item, 'repayment')">Registrar devolução</button>
@@ -585,11 +610,33 @@
                       {{ event.eventDate | date:'dd/MM/yyyy HH:mm' }}
                     </small>
                     <small>{{ event.description }}</small>
+                    @if (event.type === 'Repayment' && canPostLoan(loan)) {
+                      @if (postingName(loan.id, event.id, true); as walletName) {
+                        <small>Registrado na carteira: {{ walletName }}</small>
+                      } @else {
+                        <button class="secondary" [disabled]="loading() || needsRefresh()" (click)="startPosting(loan, event.id, event.amount, true)">{{ loan.isLender ? 'Registrar recebimento' : 'Registrar pagamento' }}</button>
+                      }
+                    }
                   </div>
                 }
               </div>
             }
           </details>
+          @if (postingForm; as posting) {
+            @if (posting.loanId === loan.id) {
+              <form class="editor-item" #pf="ngForm" (ngSubmit)="savePosting()">
+                <h4>{{ posting.incoming ? 'Entrada' : 'Saída' }} de {{ posting.amount | currency:'BRL' }}</h4>
+                <p class="hint">Registre somente dinheiro que realmente movimentou esta carteira e ainda não foi lançado. Se foi uma compra paga diretamente pelo parceiro, não registre entrada fictícia.</p>
+                <label [for]="'postingWallet' + loan.id">Minha carteira</label>
+                <select [id]="'postingWallet' + loan.id" name="postingWallet" [(ngModel)]="posting.walletId" required>
+                  <option value="">Selecione</option>
+                  @for (wallet of data.wallets; track wallet.id) { <option [value]="wallet.id">{{ wallet.name }}</option> }
+                </select>
+                <button class="primary" [disabled]="pf.invalid || loading() || needsRefresh()">Registrar na carteira</button>
+                <button type="button" class="secondary" [disabled]="loading()" (click)="postingForm = null">Cancelar</button>
+              </form>
+            }
+          }
 
         </article>
       } @empty {

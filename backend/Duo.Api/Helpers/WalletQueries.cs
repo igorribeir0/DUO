@@ -8,12 +8,12 @@ public static class WalletQueries
 {
     public static IQueryable<WalletResponse> ForUser(
         DuoDbContext context,
-        Guid userId)
+        Guid userId, bool includeArchived = false)
     {
         return context.Wallets
             .Where(w =>
                 w.UserId == userId &&
-                w.IsActive)
+                (w.IsActive || includeArchived))
             .OrderBy(w => w.Name).Select(w => new WalletResponse(
                 w.Id,
                 w.Name,
@@ -40,7 +40,9 @@ public static class WalletQueries
                                 : 0m),
 
                 w.Currency,
-                w.Color
+                w.Color,
+                w.IsActive,
+                w.UpdatedAt
             ));
     }
 }
