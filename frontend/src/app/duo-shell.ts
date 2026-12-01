@@ -32,6 +32,14 @@ interface Transaction {
   transactionDate: string;
 }
 
+interface Statement {
+  month: string;
+  page: number;
+  pageSize: number;
+  total: number;
+  transactions: (Transaction & { categoryName: string; notes: string | null })[];
+}
+
 interface Dashboard {
   month: string;
   totalBalance: number;
@@ -120,6 +128,8 @@ export class DuoShell {
   loanForm = { description: '', notes: '', dueDate: '', items: [{ description: '', amount: null as number | null }] };
   eventForm: { loanId: string; itemId: string; kind: 'repayment' | 'forgive'; amount: number | null; description: string; limit: number } | null = null;
   readonly categories = signal<Category[]>([]);
+  readonly statement = signal<Statement | null>(null);
+  statementMonth = '';
   readonly notice = signal('');
   readonly needsRefresh = signal(false);
   private expiryTimer: ReturnType<typeof setTimeout> | undefined;
@@ -139,17 +149,20 @@ export class DuoShell {
   private async refresh(): Promise<void> {
     const session = this.session;
     const options = this.authHeaders();
-    const [dashboard, couple, loanData, categories] = await Promise.all([
+    const [dashboard, couple, loanData, categories, statement] = await Promise.all([
       firstValueFrom(this.http.get<Dashboard>('/api/dashboard', options)),
       firstValueFrom(this.http.get<Couple>('/api/couples/me', options)),
       firstValueFrom(this.http.get<{ loans: Loan[] }>('/api/loans?pageSize=100', options)),
-      firstValueFrom(this.http.get<Category[]>('/api/categories', options))
+      firstValueFrom(this.http.get<Category[]>('/api/categories', options)),
+      this.fetchStatement(1)
     ]);
     if (session !== this.session) return;
     this.dashboard.set(dashboard);
     this.couple.set(couple);
     this.loans.set(loanData.loans);
     this.categories.set(categories);
+    this.statement.set(statement);
+    this.statementMonth = statement.month;
     this.privacy = { ...(couple.privacy ?? { shareBalance: false, shareIncome: false, shareExpenses: false }) };
     if (couple.status !== 'PendingInvitation') this.invitation.set(null);
     this.needsRefresh.set(false);
@@ -249,6 +262,8 @@ export class DuoShell {
     this.couple.set(null);
     this.loans.set([]);
     this.categories.set([]);
+    this.statement.set(null);
+    this.statementMonth = '';
     this.invitation.set(null);
     this.error.set('');
     this.notice.set('');
@@ -302,6 +317,28 @@ export class DuoShell {
     const session = this.session;
     try {
       await this.refresh();
+    } catch (error: unknown) {
+      if (session === this.session) this.handleFailure(error);
+    } finally {
+      this.loading.set(false);
+    }
+  }
+
+  private fetchStatement(page: number): Promise<Statement> {
+    const month = this.statementMonth ? '&month=' + encodeURIComponent(this.statementMonth) : '';
+    return firstValueFrom(this.http.get<Statement>('/api/transactions?pageSize=20&page=' + page + month, this.authHeaders()));
+  }
+
+  async loadStatement(page = 1): Promise<void> {
+    if (this.loading()) return;
+    this.loading.set(true);
+    this.error.set('');
+    const session = this.session;
+    try {
+      const data = await this.fetchStatement(page);
+      if (session !== this.session) return;
+      this.statement.set(data);
+      this.statementMonth = data.month;
     } catch (error: unknown) {
       if (session === this.session) this.handleFailure(error);
     } finally {
