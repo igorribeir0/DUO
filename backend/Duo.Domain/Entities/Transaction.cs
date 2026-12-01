@@ -5,6 +5,8 @@ namespace Duo.Domain.Entities;
 
 public class Transaction : BaseEntity
 {
+    public static Transaction ForLoanPosting(Guid id) => new Transaction { Id = id };
+
     public Guid UserId { get; set; }
 
     public Guid WalletId { get; set; }
