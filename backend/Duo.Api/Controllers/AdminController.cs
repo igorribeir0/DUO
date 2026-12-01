@@ -18,13 +18,17 @@ namespace Duo.Api.Controllers;
 [EnableRateLimiting("admin")]
 [Route("api/admin")]
 public sealed class AdminController(DuoDbContext db, OwnerAdmin admin, SignInManager<ApplicationUser> signIn,
-    UserManager<ApplicationUser> users, AccountEmail mail, AccountMailThrottle throttle) : ControllerBase
+    UserManager<ApplicationUser> users, AccountEmail mail, AccountMailThrottle throttle, IConfiguration configuration) : ControllerBase
 {
     public sealed record UnlockRequest([Required, StringLength(128)] string Password,
         [Required, RegularExpression("^[0-9]{6}$")] string Code);
     public sealed record SearchRequest([StringLength(150)] string? Query, int Page,
         [Required, StringLength(250, MinimumLength = 8)] string Reason);
     public sealed record ReasonRequest([Required, StringLength(250, MinimumLength = 8)] string Reason);
+
+    public sealed record MaintenanceRequest(
+        [Required, StringLength(250, MinimumLength = 8)] string Reason,
+        Guid ConfirmUserId);
 
     private string? AdminToken => Request.Headers["X-Duo-Admin-Session"].Count == 1
         ? Request.Headers["X-Duo-Admin-Session"].ToString() : null;
@@ -34,7 +38,9 @@ public sealed class AdminController(DuoDbContext db, OwnerAdmin admin, SignInMan
     private IActionResult AuditUnavailable() => StatusCode(503, new { message = "Auditoria indisponivel. Operacao bloqueada." });
 
     [HttpGet("status")]
-    public IActionResult Status() => Ok(new { available = true, unlocked = Allowed });
+    public IActionResult Status() => Ok(new { available = true, unlocked = Allowed, maintenanceEnabled = MaintenanceEnabled });
+
+    private bool MaintenanceEnabled => configuration.GetValue<bool>("Duo:Admin:AllowAccountMaintenance");
 
     [HttpPost("unlock")]
     [EnableRateLimiting("admin-unlock")]
@@ -133,12 +139,14 @@ public sealed class AdminController(DuoDbContext db, OwnerAdmin admin, SignInMan
         {
             userId = u.DomainUserId, name = u.DomainUser.Name, u.Email, u.EmailConfirmed,
             active = u.DomainUser.IsActive, u.CreatedAt, u.DomainUser.UpdatedAt, u.LockoutEnd,
-            u.AccessFailedCount, u.TwoFactorEnabled
+            u.AccessFailedCount, u.TwoFactorEnabled, hasPassword = u.PasswordHash != null
         }).SingleOrDefaultAsync(ct);
         if (account == null) return NotFound();
         var result = new
         {
             account,
+            maintenanceEnabled = MaintenanceEnabled && account.active && !account.TwoFactorEnabled &&
+                account.userId != await CurrentUser.GetActiveUserIdAsync(User, db),
             wallets = await db.Wallets.CountAsync(w => w.UserId == id, ct),
             transactions = await db.Transactions.CountAsync(t => t.UserId == id && t.IsConfirmed, ct),
             categories = await db.Categories.CountAsync(c => c.UserId == id, ct),
@@ -171,5 +179,80 @@ public sealed class AdminController(DuoDbContext db, OwnerAdmin admin, SignInMan
         if (!audited) return StatusCode(503, new { message = "Resultado nao auditado. Confira o provedor antes de repetir." });
         return sent ? Ok(new { message = "Link enviado ao e-mail cadastrado. O cliente define a nova senha." })
             : StatusCode(503, new { message = "Nao foi possivel enviar. Verifique o provedor." });
+    }
+
+    // Owner-triggered account maintenance. Never choose, return or reveal a customer's password.
+    // Explicit opt-in for an isolated development database; not an exposed production admin API.
+    [HttpPost("users/{id:guid}/maintenance/{operation}")]
+    public async Task<IActionResult> Maintain(Guid id, string operation, MaintenanceRequest request, CancellationToken ct)
+    {
+        if (!Allowed) return Unauthorized();
+        if (!MaintenanceEnabled) return StatusCode(403, new { message = "Manutencao de contas desabilitada neste ambiente." });
+        if (!ValidReason(request.Reason) || request.ConfirmUserId != id || id == Guid.Empty ||
+            operation is not ("revoke-sessions" or "unlock-account" or "require-password-reset"))
+            return BadRequest(new { message = "Confirme a conta e a operacao." });
+        var actor = await CurrentUser.GetActiveUserIdAsync(User, db);
+        if (actor == null || actor == id)
+            return BadRequest(new { message = "Use os controles normais para sua propria conta." });
+        if (!await admin.AuditAsync(User, "maintenance_" + operation + "_requested", id, request.Reason.Trim(), ct))
+            return AuditUnavailable();
+
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        var account = await db.Users.SingleOrDefaultAsync(u => u.DomainUserId == id && u.DomainUser.IsActive, ct);
+        if (account == null || account.TwoFactorEnabled) return NotFound();
+        if (operation == "require-password-reset")
+        {
+            if (!mail.Ready || !account.EmailConfirmed || string.IsNullOrWhiteSpace(account.Email))
+                return BadRequest(new { message = "A redefinicao obrigatoria exige e-mail confirmado e envio configurado." });
+            if (!throttle.TryAcquire(account.Id)) return StatusCode(429, new { message = "Aguarde antes de repetir." });
+        }
+        if (!Allowed) return Unauthorized();
+
+        IdentityResult result;
+        if (operation == "require-password-reset")
+        {
+            // Remove the old credential, not replace it with an administrator-known password.
+            // Identity rotates its security stamp; reset token is generated only after committing.
+            result = await users.RemovePasswordAsync(account);
+        }
+        else if (operation == "unlock-account")
+        {
+            account.AccessFailedCount = 0;
+            account.LockoutEnd = null;
+            result = await users.UpdateAsync(account);
+        }
+        else
+        {
+            result = await users.UpdateSecurityStampAsync(account);
+        }
+        if (!result.Succeeded)
+            return Conflict(new { message = "Conta alterada ou operacao recusada. Atualize os detalhes." });
+        if (!Allowed) return Unauthorized();
+        if (!await admin.AuditAsync(User, "maintenance_" + operation + "_prepared", id, request.Reason.Trim(), ct))
+            return AuditUnavailable();
+        await transaction.CommitAsync(ct);
+
+        bool? sent = null;
+        if (operation == "require-password-reset")
+        {
+            // Committed changes cannot be rolled back when delivery fails. Existing recovery can be retried.
+            var token = await users.GeneratePasswordResetTokenAsync(account);
+            sent = await mail.SendAsync(account.Email!, token, true, CancellationToken.None);
+        }
+        var audited = await admin.AuditAsync(User, "maintenance_" + operation + "_committed", id,
+            sent == false ? "Credencial removida; envio falhou" : "Operacao concluida", CancellationToken.None);
+        if (!audited) return StatusCode(503, new { message = "Operacao aplicada; auditoria final indisponivel. Confira os detalhes antes de repetir." });
+        return Ok(new
+        {
+            message = operation switch
+            {
+                "revoke-sessions" => "Sessoes anteriores revogadas.",
+                "unlock-account" => "Bloqueio e tentativas falhas removidos.",
+                _ => sent == true
+                    ? "Senha anterior invalidada e link enviado ao e-mail cadastrado. O titular define a nova senha."
+                    : "Senha anterior invalidada, mas o envio falhou. Reenvie a recuperacao ao titular."
+            },
+            recoverySent = sent
+        });
     }
 }
