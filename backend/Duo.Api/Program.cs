@@ -116,7 +116,13 @@ builder.Services
 builder.Services.AddScoped<JwtTokenService>();
 builder.Services.AddSingleton<AccountMailThrottle>();
 
-builder.Services.AddAuthorization();
+builder.Services.AddSingleton<OwnerAdmin>();
+builder.Services.AddAuthorization(options =>
+{
+    options.AddPolicy("OwnerAdmin", policy => policy.RequireAuthenticatedUser().RequireAssertion(context =>
+        context.Resource is HttpContext http &&
+        http.RequestServices.GetRequiredService<OwnerAdmin>().IsOwner(context.User)));
+});
 
 builder.Services.AddControllers();
 
@@ -127,6 +133,12 @@ builder.Services.AddOpenApi();
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = 429;
+    options.AddPolicy("admin", context => RateLimitPartition.GetFixedWindowLimiter(
+        context.User.FindFirst(JwtRegisteredClaimNames.Sub)?.Value ?? context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 30, Window = TimeSpan.FromMinutes(1), QueueLimit = 0, AutoReplenishment = true }));
+    options.AddPolicy("admin-unlock", context => RateLimitPartition.GetFixedWindowLimiter(
+        context.User.FindFirst(JwtRegisteredClaimNames.Sub)?.Value ?? context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 5, Window = TimeSpan.FromMinutes(5), QueueLimit = 0, AutoReplenishment = true }));
     options.AddPolicy("email", context => RateLimitPartition.GetFixedWindowLimiter(
         context.Connection.RemoteIpAddress?.ToString() ?? "unknown", _ => new FixedWindowRateLimiterOptions
         { PermitLimit = 5, Window = TimeSpan.FromMinutes(1), QueueLimit = 0, AutoReplenishment = true }));
@@ -183,9 +195,9 @@ app.UseStaticFiles(new StaticFileOptions
 
 app.UseRouting();
 
-app.UseRateLimiter();
-
 app.UseAuthentication();
+
+app.UseRateLimiter();
 
 app.UseAuthorization();
 
