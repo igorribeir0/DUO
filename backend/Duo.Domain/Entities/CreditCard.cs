@@ -34,6 +34,7 @@ public sealed class CardInstallment : BaseEntity
 
 public sealed class CardBillPayment : BaseEntity
 {
+    public Guid RequestId { get; set; }
     public Guid CardId { get; set; }
     public CreditCard Card { get; set; } = null!;
     public DateOnly BillMonth { get; set; }
