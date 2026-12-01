@@ -8,5 +8,7 @@ public enum TransactionType
     LoanSent = 4,
     LoanReceived = 5,
     LoanRepaymentSent = 6,
-    LoanRepaymentReceived = 7
+    LoanRepaymentReceived = 7,
+    TransferOut = 8,
+    TransferIn = 9
 }
