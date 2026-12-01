@@ -235,6 +235,7 @@
               <div class="entry-actions">
                 <button class="secondary" [disabled]="loading()" (click)="openWalletStatement(wallet)">Extrato</button>
                 <button class="secondary" [disabled]="loading() || needsRefresh()" (click)="editWallet(wallet)">Editar</button>
+                <button class="secondary" [disabled]="loading() || needsRefresh() || !wallet.isActive" (click)="startAdjustment(wallet)">Ajustar saldo</button>
                 <button class="secondary" [disabled]="loading() || needsRefresh() || (wallet.isActive && wallet.balance !== 0)" (click)="setWalletStatus(wallet)">{{ wallet.isActive ? 'Arquivar' : 'Reativar' }}</button>
               </div>
               @if (wallet.isActive && wallet.balance !== 0) { <small>Zere o saldo para arquivar.</small> }
@@ -243,6 +244,21 @@
 
           <strong>{{ wallet.balance | currency:'BRL' }}</strong>
         </article>
+        @if (adjustmentForm; as adjustment) {
+          @if (adjustment.wallet.id === wallet.id && tab === 'finance') {
+            <form class="editor-item" #adj="ngForm" (ngSubmit)="saveAdjustment()">
+              <h4>Conferir saldo de {{ wallet.name }}</h4>
+              <p class="hint">Saldo registrado: {{ adjustment.wallet.balance | currency:'BRL' }}. O ajuste não será tratado como receita ou despesa.</p>
+              <label for="actualBalance">Saldo real (R$)</label>
+              <input id="actualBalance" name="actualBalance" type="number" inputmode="decimal" step="0.01" [(ngModel)]="adjustment.actualBalance" required>
+              <label for="adjustmentReason">Motivo</label>
+              <input id="adjustmentReason" name="adjustmentReason" [(ngModel)]="adjustment.reason" maxlength="250" required>
+              <p class="hint">Diferença: {{ ((adjustment.actualBalance ?? 0) - adjustment.wallet.balance) | currency:'BRL' }}</p>
+              <button class="primary" [disabled]="adj.invalid || loading() || needsRefresh()">Registrar ajuste</button>
+              <button type="button" class="secondary" [disabled]="loading()" (click)="adjustmentForm = null">Cancelar</button>
+            </form>
+          }
+        }
       } @empty {
         <p class="empty">Cadastre sua primeira carteira para começar a organizar seu dinheiro.</p>
       }
@@ -470,10 +486,19 @@
       @if (panel === 'loan') {
         <section class="editor">
           <div class="item-heading"><h3>Novo empréstimo</h3><button class="secondary" [disabled]="loading()" (click)="closePanel()">Fechar</button></div>
-          <p class="hint">A outra pessoa deverá confirmar a dívida. Depois da confirmação, cada pessoa pode registrar as entradas ou saídas reais na própria carteira.</p>
+          <p class="hint">A dívida aguarda confirmação do parceiro. Se o dinheiro já saiu, selecione a carteira para registrar a saída agora. A carteira do parceiro não será alterada automaticamente.</p>
           <form #lf="ngForm" (ngSubmit)="createLoan()">
             <label for="loanDescription">Descrição</label>
             <input id="loanDescription" name="loanDescription" [(ngModel)]="loanForm.description" required maxlength="250">
+            <label for="loanSourceWallet">De onde saiu o dinheiro?</label>
+            <select id="loanSourceWallet" name="loanSourceWallet" [(ngModel)]="loanForm.sourceWalletId" required>
+              <option value="">Escolha uma opção</option>
+              <option value="none">Somente registrar dívida (sem movimentar saldo)</option>
+              @for (wallet of data.wallets; track wallet.id) {
+                <option [value]="wallet.id">{{ wallet.name }} — {{ wallet.balance | currency:'BRL' }}</option>
+              }
+            </select>
+            <p class="hint">Use uma carteira do tipo dinheiro em espécie para pagamentos em dinheiro. Se já registrou a saída, escolha somente dívida.</p>
             <label for="loanDueDate">Vencimento (opcional)</label>
             <input id="loanDueDate" name="loanDueDate" type="date" [(ngModel)]="loanForm.dueDate">
             <label for="loanNotes">Observações</label>
@@ -490,7 +515,12 @@
               </div>
             }
             <button type="button" class="secondary" [disabled]="loading() || loanForm.items.length >= 50" (click)="addLoanItem()">+ Adicionar item</button>
+            <p class="hint">Total do empréstimo: <strong>{{ loanTotal | currency:'BRL' }}</strong></p>
+            @if (loanSourceWallet; as source) {
+              <p class="hint">Saldo de {{ source.name }} após a saída: <strong>{{ (source.balance - loanTotal) | currency:'BRL' }}</strong></p>
+            }
             <button class="primary" [disabled]="lf.invalid || loading() || needsRefresh()">Enviar empréstimo</button>
+            <button type="button" class="secondary" [disabled]="loading()" (click)="resetLoanDraft()">Limpar / iniciar novo empréstimo</button>
           </form>
         </section>
       }
@@ -570,12 +600,16 @@
                   · Original: {{ item.amount | currency:'BRL' }}
                 </small>
 
-                @if (canPostLoan(loan)) {
-                  @if (postingName(loan.id, item.id, false); as walletName) {
-                    <p class="hint">Registrado na carteira: {{ walletName }}</p>
-                  } @else {
-                    <button class="secondary" [disabled]="loading() || needsRefresh()" (click)="startPosting(loan, item.id, item.amount, false)">{{ loan.isLender ? 'Registrar saída na carteira' : 'Registrar entrada na carteira' }}</button>
+                @if (posting(loan.id, item.id, false); as entry) {
+                  <p class="hint">{{ entry.isConfirmed ? 'Registrado na carteira: ' : 'Estornado da carteira: ' }}{{ entry.walletName }}</p>
+                  @if (entry.notes) { <p class="hint">{{ entry.notes }}</p> }
+                  @if (entry.isConfirmed) {
+                    <button class="secondary" [disabled]="loading() || needsRefresh()" (click)="cancelPosting(loan.id, item.id, false)">Estornar lançamento de caixa</button>
+                  } @else if (canPostLoan(loan)) {
+                    <button class="secondary" [disabled]="loading() || needsRefresh()" (click)="startPosting(loan, item.id, item.amount, false)">Registrar novamente na carteira correta</button>
                   }
+                } @else if (canPostLoan(loan)) {
+                  <button class="secondary" [disabled]="loading() || needsRefresh()" (click)="startPosting(loan, item.id, item.amount, false)">{{ loan.isLender ? 'Registrar saída na carteira' : 'Registrar entrada na carteira' }}</button>
                 }
 
                 @if (tab === 'loans' && loan.isLender && (loan.status === 'Open' || loan.status === 'PartiallySettled') && !item.isSettled) {
@@ -589,6 +623,16 @@
                         <h4>{{ edit.kind === 'forgive' ? 'Perdoar dívida' : 'Registrar devolução' }}</h4>
                         <label [for]="'eventAmount' + item.id">Valor (até {{ edit.limit | currency:'BRL' }})</label>
                         <input [id]="'eventAmount' + item.id" name="eventAmount" type="number" min="0.01" [max]="edit.limit" step="0.01" [(ngModel)]="edit.amount" required>
+                        @if (edit.kind === 'repayment') {
+                          <label [for]="'eventWallet' + item.id">Onde recebeu a devolução?</label>
+                          <select [id]="'eventWallet' + item.id" name="eventWallet" [(ngModel)]="edit.walletId" required>
+                            <option value="">Escolha uma opção</option>
+                            <option value="none">Somente baixar dívida (sem movimentar saldo)</option>
+                            @for (wallet of data.wallets; track wallet.id) { <option [value]="wallet.id">{{ wallet.name }}</option> }
+                          </select>
+                        } @else {
+                          <p class="hint">O perdão reduz a dívida, mas não altera o saldo da carteira.</p>
+                        }
                         <label [for]="'eventDescription' + item.id">Observações</label>
                         <textarea [id]="'eventDescription' + item.id" name="eventDescription" [(ngModel)]="edit.description" maxlength="500"></textarea>
                         <button class="primary" [disabled]="ef.invalid || loading() || needsRefresh()">Salvar</button>
@@ -610,10 +654,16 @@
                       {{ event.eventDate | date:'dd/MM/yyyy HH:mm' }}
                     </small>
                     <small>{{ event.description }}</small>
-                    @if (event.type === 'Repayment' && canPostLoan(loan)) {
-                      @if (postingName(loan.id, event.id, true); as walletName) {
-                        <small>Registrado na carteira: {{ walletName }}</small>
-                      } @else {
+                    @if (event.type === 'Repayment') {
+                      @if (posting(loan.id, event.id, true); as entry) {
+                        <small>{{ entry.isConfirmed ? 'Registrado na carteira: ' : 'Estornado da carteira: ' }}{{ entry.walletName }}</small>
+                        @if (entry.notes) { <small>{{ entry.notes }}</small> }
+                        @if (entry.isConfirmed) {
+                          <button class="secondary" [disabled]="loading() || needsRefresh()" (click)="cancelPosting(loan.id, event.id, true)">Estornar lançamento de caixa</button>
+                        } @else if (canPostLoan(loan)) {
+                          <button class="secondary" [disabled]="loading() || needsRefresh()" (click)="startPosting(loan, event.id, event.amount, true)">Registrar novamente na carteira correta</button>
+                        }
+                      } @else if (canPostLoan(loan)) {
                         <button class="secondary" [disabled]="loading() || needsRefresh()" (click)="startPosting(loan, event.id, event.amount, true)">{{ loan.isLender ? 'Registrar recebimento' : 'Registrar pagamento' }}</button>
                       }
                     }
