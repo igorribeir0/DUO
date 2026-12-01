@@ -39,18 +39,11 @@ public class LoansController : ControllerBase
             .SingleOrDefaultAsync();
     }
 
-    private IQueryable<Loan> AuthorizedLoans(
-        Guid coupleId,
-        Guid userId)
-    {
-        return _context.Loans
-            .Where(x =>
-                x.CoupleId == coupleId &&
-                (x.LenderUserId == userId ||
-                 x.BorrowerUserId == userId))
+    private IQueryable<Loan> AuthorizedLoans(Guid userId) =>
+        LoanAccess.ForParticipant(_context, userId)
+            .Include(x => x.Couple)
             .Include(x => x.Items)
             .ThenInclude(x => x.Events);
-    }
 
     [HttpPost]
     public async Task<IActionResult> Create(
@@ -72,6 +65,9 @@ public class LoansController : ControllerBase
             {
                 message = "Voce precisa possuir um casal vinculado."
             });
+
+        if (request.ExpectedCoupleId.HasValue && request.ExpectedCoupleId != coupleId)
+            return Conflict(new { message = "Vinculo alterado. Atualize antes de emprestar." });
 
         var partnerId = await _context.CoupleMembers
             .Where(x =>
@@ -179,7 +175,8 @@ public class LoansController : ControllerBase
     [HttpGet]
     public async Task<IActionResult> Get(
         [FromQuery] int page = 1,
-        [FromQuery] int pageSize = 20)
+        [FromQuery] int pageSize = 20,
+        [FromQuery] string scope = "all")
     {
         var userId = await CurrentUser
             .GetActiveUserIdAsync(User, _context);
@@ -196,24 +193,10 @@ public class LoansController : ControllerBase
             });
         }
 
-        var coupleId = await GetLinkedCoupleAsync(
-            userId.Value);
-
-        if (coupleId == null)
-        {
-            return Ok(new
-            {
-                page,
-                pageSize,
-                total = 0,
-                loans = Array.Empty<object>()
-            });
-        }
-
-        var query = AuthorizedLoans(
-            coupleId.Value,
-            userId.Value)
-            .AsNoTracking();
+        var query = AuthorizedLoans(userId.Value).AsNoTracking();
+        if (scope == "current") query = query.Where(l => l.Couple.IsActive);
+        else if (scope == "previous") query = query.Where(l => !l.Couple.IsActive);
+        else if (scope != "all") return BadRequest(new { message = "Filtro de vinculo invalido." });
 
         var total = await query.CountAsync();
 
@@ -244,15 +227,7 @@ public class LoansController : ControllerBase
         if (userId == null)
             return Unauthorized();
 
-        var coupleId = await GetLinkedCoupleAsync(
-            userId.Value);
-
-        if (coupleId == null)
-            return NotFound();
-
-        var loan = await AuthorizedLoans(
-            coupleId.Value,
-            userId.Value)
+        var loan = await AuthorizedLoans(userId.Value)
             .AsNoTracking()
             .FirstOrDefaultAsync(x => x.Id == id);
 
@@ -403,15 +378,7 @@ public class LoansController : ControllerBase
 
         return await Atomic(async () =>
         {
-        var coupleId = await GetLinkedCoupleAsync(
-            userId.Value);
-
-        if (coupleId == null)
-            return NotFound();
-
-        var loan = await AuthorizedLoans(
-            coupleId.Value,
-            userId.Value)
+        var loan = await AuthorizedLoans(userId.Value)
             .FirstOrDefaultAsync(x => x.Id == id);
 
         if (loan == null)
@@ -496,6 +463,9 @@ public class LoansController : ControllerBase
         {
             loan.Id,
             loan.CoupleId,
+            coupleName = loan.Couple?.Name,
+            isFormerCouple = loan.Couple?.EndedAt != null,
+            coupleEndedAt = loan.Couple?.EndedAt,
             loan.LenderUserId,
             loan.BorrowerUserId,
             loan.Description,
