@@ -262,11 +262,25 @@ public class LoansController : ControllerBase
         return Ok(ToResponse(loan, userId.Value));
     }
 
+    public sealed record ConfirmLoanRequest(Guid? WalletId = null);
+
     [HttpPost("{id:guid}/confirm")]
-    public Task<IActionResult> Confirm(Guid id)
+    public Task<IActionResult> Confirm(Guid id,
+        [FromBody(EmptyBodyBehavior = Microsoft.AspNetCore.Mvc.ModelBinding.EmptyBodyBehavior.Allow)] ConfirmLoanRequest? request = null)
     {
-        return ModifyAsync(id,
-            (loan, userId) => loan.Confirm(userId));
+        return ModifyCashAsync(id, async (loan, userId) =>
+        {
+            loan.Confirm(userId);
+            if (request?.WalletId is Guid walletId)
+            {
+                if (!await _context.Wallets.AnyAsync(w => w.Id == walletId &&
+                    w.UserId == userId && w.IsActive))
+                    throw new ArgumentException("Carteira de recebimento invalida.");
+                foreach (var item in loan.Items)
+                    _context.Transactions.Add(LoanPosting.Create(userId, loan.Id, item.Id, false,
+                        walletId, item.Amount, loan.LoanDate, false));
+            }
+        });
     }
 
     [HttpPost("{id:guid}/reject")]
