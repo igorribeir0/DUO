@@ -169,7 +169,7 @@ export class DuoShell {
   editingWallet: Wallet | null = null;
   adjustmentForm: { wallet: Wallet; actualBalance: number | null; reason: string } | null = null;
   statementWalletId = '';
-  postingForm: { loanId: string; sourceId: string; repayment: boolean; walletId: string; amount: number; incoming: boolean } | null = null;
+  postingForm: { loanId: string; sourceId: string; repayment: boolean; walletId: string; amount: number; incoming: boolean; expectedUpdatedAt: string | null } | null = null;
   readonly categories = signal<Category[]>([]);
   readonly statement = signal<Statement | null>(null);
   statementMonth = '';
@@ -645,7 +645,8 @@ export class DuoShell {
 
   startPosting(loan: Loan, sourceId: string, amount: number, repayment: boolean): void {
     this.postingForm = { loanId: loan.id, sourceId, repayment, amount,
-      incoming: repayment ? loan.isLender : !loan.isLender, walletId: '' };
+      incoming: repayment ? loan.isLender : !loan.isLender, walletId: '',
+      expectedUpdatedAt: this.posting(loan.id, sourceId, repayment)?.updatedAt ?? null };
     window.requestAnimationFrame(() => document.getElementById('postingWallet' + loan.id)?.scrollIntoView({ block: 'center' }));
   }
 
@@ -654,7 +655,7 @@ export class DuoShell {
     if (!f || !f.walletId) return this.invalid('Selecione sua carteira.');
     if (!window.confirm('Confirme que este dinheiro realmente ' + (f.incoming ? 'entrou' : 'saiu') + ' da sua carteira e ainda não foi lançado no DUO.')) return;
     void this.mutate(() => this.post('loans/' + f.loanId + '/wallet-postings/' + f.sourceId + '?repayment=' + f.repayment,
-      { walletId: f.walletId }), 'Valor registrado na carteira.', () => this.postingForm = null);
+      { walletId: f.walletId, expectedUpdatedAt: f.expectedUpdatedAt }), 'Valor registrado na carteira.', () => this.postingForm = null);
   }
 
   createWallet(): void {
@@ -805,7 +806,7 @@ export class DuoShell {
 
   loanAction(loan: Loan, action: 'confirm' | 'reject' | 'cancel'): void {
     const label = { confirm: 'Confirmar a dívida', reject: 'Rejeitar a dívida', cancel: 'Cancelar o empréstimo' }[action];
-    if (!window.confirm(label + '?')) return;
+    if (!window.confirm(label + '?' + (action === 'confirm' ? '' : ' Se houve saída de dinheiro, o lançamento de caixa continua registrado até uma correção explícita.'))) return;
     void this.mutate(() => this.post('loans/' + loan.id + '/' + action), 'Empréstimo atualizado.');
   }
 
