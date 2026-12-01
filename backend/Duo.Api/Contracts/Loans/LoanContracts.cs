@@ -14,6 +14,7 @@ public class CreateLoanRequest
     public DateOnly? DueDate { get; set; }
 
     public Guid? SourceWalletId { get; set; }
+    public Guid? ExpectedCoupleId { get; set; }
     public Guid? RequestId { get; set; }
 
     [Required]
