@@ -36,6 +36,10 @@ public class DuoDbContext
 
     public DbSet<LoanEvent> LoanEvents => Set<LoanEvent>();
 
+    public DbSet<FinancialGoal> FinancialGoals => Set<FinancialGoal>();
+
+    public DbSet<GoalContribution> GoalContributions => Set<GoalContribution>();
+
     protected override void OnModelCreating(
         ModelBuilder builder)
     {
@@ -51,6 +55,28 @@ public class DuoDbContext
         builder.Entity<Loan>().ToTable("Loans");
         builder.Entity<LoanItem>().ToTable("LoanItems");
         builder.Entity<LoanEvent>().ToTable("LoanEvents");
+
+        builder.Entity<FinancialGoal>(entity =>
+        {
+            entity.ToTable("FinancialGoals");
+            entity.Property(x => x.Title).IsRequired().HasMaxLength(100);
+            entity.Property(x => x.Target).HasPrecision(18, 2);
+            entity.HasIndex(x => new { x.OwnerUserId, x.RequestId }).IsUnique();
+            entity.HasIndex(x => x.PartnerUserId);
+            entity.HasOne<User>().WithMany().HasForeignKey(x => x.OwnerUserId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<User>().WithMany().HasForeignKey(x => x.PartnerUserId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<Couple>().WithMany().HasForeignKey(x => x.CoupleId).OnDelete(DeleteBehavior.Restrict);
+            entity.Property(x => x.UpdatedAt).IsConcurrencyToken();
+        });
+
+        builder.Entity<GoalContribution>(entity =>
+        {
+            entity.ToTable("GoalContributions");
+            entity.Property(x => x.Amount).HasPrecision(18, 2);
+            entity.HasIndex(x => new { x.GoalId, x.UserId, x.RequestId }).IsUnique();
+            entity.HasOne<FinancialGoal>().WithMany().HasForeignKey(x => x.GoalId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
+        });
 
         builder.Entity<ApplicationUser>(entity =>
         {
