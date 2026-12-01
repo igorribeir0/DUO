@@ -121,6 +121,10 @@ builder.Services.AddAuthorization(options =>
 {
     options.AddPolicy("OwnerAdmin", policy => policy.RequireAuthenticatedUser().RequireAssertion(context =>
         context.Resource is HttpContext http &&
+        http.Connection.RemoteIpAddress is { } remote &&
+        System.Net.IPAddress.IsLoopback(remote.IsIPv4MappedToIPv6 ? remote.MapToIPv4() : remote) &&
+        (string.Equals(http.Request.Host.Host, "localhost", StringComparison.OrdinalIgnoreCase) ||
+            http.Request.Host.Host == "127.0.0.1" || http.Request.Host.Host == "[::1]") &&
         http.RequestServices.GetRequiredService<OwnerAdmin>().IsOwner(context.User)));
 });
 
