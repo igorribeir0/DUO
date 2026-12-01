@@ -21,6 +21,8 @@ public class Transaction : BaseEntity
 
     public Guid? LoanId { get; set; }
 
+    public Guid? ScheduledBillId { get; set; }
+
     public Guid? TransferGroupId { get; set; }
 
     public string Description { get; set; } = string.Empty;
