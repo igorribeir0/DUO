@@ -1,4 +1,6 @@
 ﻿using System.Data;
+using System.Security.Cryptography;
+using System.Text;
 using Duo.Api.Contracts.Loans;
 using Npgsql;
 using Duo.Api.Helpers;
@@ -134,13 +136,23 @@ public class LoansController : ControllerBase
                 w.UserId == userId.Value && w.IsActive))
             return NotFound(new { message = "Carteira de origem nao encontrada." });
 
+        if (request.RequestId == Guid.Empty)
+            return BadRequest(new { message = "Identificador da operacao invalido." });
+        Guid? stableId = request.RequestId.HasValue
+            ? new Guid(SHA256.HashData(Encoding.UTF8.GetBytes(
+                $"duo:loan-create:v1:{userId.Value:N}:{request.RequestId.Value:N}")).AsSpan(0, 16))
+            : null;
+        if (stableId.HasValue && await _context.Loans.AnyAsync(l => l.Id == stableId.Value))
+            return Conflict(new { message = "Emprestimo ja registrado. Consulte a lista antes de iniciar outro." });
+
         var loan = new Loan(
             coupleId.Value,
             userId.Value,
             partnerId.Value,
             request.Description.Trim(),
             dueDate,
-            request.Notes);
+            request.Notes,
+            stableId);
 
         foreach (var item in request.Items)
         {
