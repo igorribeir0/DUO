@@ -17,7 +17,7 @@ namespace Duo.Api.Controllers;
 [Route("api/loans")]
 public class LoanWalletController(DuoDbContext db) : ControllerBase
 {
-    public sealed record PostingRequest(Guid WalletId);
+    public sealed record PostingRequest(Guid WalletId, DateTime? ExpectedUpdatedAt = null);
 
     public sealed record CancelPostingRequest([Required, StringLength(200)] string Reason, DateTime? ExpectedUpdatedAt);
 
@@ -117,6 +117,8 @@ public class LoanWalletController(DuoDbContext db) : ControllerBase
             }
             else
             {
+                if (existing.UpdatedAt != request.ExpectedUpdatedAt)
+                    return Conflict(new { message = "Lancamento alterado. Atualize os dados." });
                 if (existing.Type != type || existing.Amount != amount)
                     return Conflict(new { message = "Lancamento inconsistente." });
                 var audit = (existing.Notes ?? "") + "\nReativado " + DateTime.UtcNow.ToString("O") +
