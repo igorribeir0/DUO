@@ -10,10 +10,10 @@
     </header>
 
     <nav class="tabs" aria-label="Navegação principal">
-      <button [class.active]="tab === 'home'" [attr.aria-current]="tab === 'home' ? 'page' : null" (click)="selectTab('home')">Início</button>
-      <button [class.active]="tab === 'finance'" [attr.aria-current]="tab === 'finance' ? 'page' : null" (click)="selectTab('finance')">Finanças</button>
-      <button [class.active]="tab === 'couple'" [attr.aria-current]="tab === 'couple' ? 'page' : null" (click)="selectTab('couple')">Casal</button>
-      <button [class.active]="tab === 'loans'" [attr.aria-current]="tab === 'loans' ? 'page' : null" (click)="selectTab('loans')">Empréstimos</button>
+      <button [class.active]="tab === 'home'" [attr.aria-current]="tab === 'home' ? 'page' : null" [disabled]="loading()" (click)="selectTab('home')">Início</button>
+      <button [class.active]="tab === 'finance'" [attr.aria-current]="tab === 'finance' ? 'page' : null" [disabled]="loading()" (click)="selectTab('finance')">Finanças</button>
+      <button [class.active]="tab === 'couple'" [attr.aria-current]="tab === 'couple' ? 'page' : null" [disabled]="loading()" (click)="selectTab('couple')">Casal</button>
+      <button [class.active]="tab === 'loans'" [attr.aria-current]="tab === 'loans' ? 'page' : null" [disabled]="loading()" (click)="selectTab('loans')">Empréstimos</button>
     </nav>
 
     @if (notice()) { <p class="notice" role="status">{{ notice() }}</p> }
@@ -184,6 +184,32 @@
     </section>
 
     @if (tab === 'finance') {
+      <section class="section editor">
+        <h3>Extrato mensal</h3>
+        <form (ngSubmit)="loadStatement()">
+          <label for="statementMonth">Mês de referência</label>
+          <input id="statementMonth" name="statementMonth" type="month" [(ngModel)]="statementMonth">
+          <button class="secondary" [disabled]="loading()">Consultar</button>
+        </form>
+        @if (statement(); as report) {
+          <p class="hint">{{ report.month }} · {{ report.total }} movimentações</p>
+          @for (transaction of report.transactions; track transaction.id) {
+            <article class="item">
+              <div class="item-content">
+                <strong>{{ transaction.description }}</strong>
+                <small>{{ transaction.walletName }} · {{ transaction.categoryName }} · {{ transaction.transactionDate | date:'dd/MM' }}</small>
+                @if (transaction.notes) { <small>{{ transaction.notes }}</small> }
+              </div>
+              <strong [class.income]="transactionSign(transaction.type) === '+'" [class.expense]="transactionSign(transaction.type) === '-'">{{ transactionSign(transaction.type) }} {{ transaction.amount | currency:'BRL' }}</strong>
+            </article>
+          } @empty { <p class="empty">Nenhuma movimentação neste mês.</p> }
+          <div class="quick-actions">
+            <button class="secondary" [disabled]="loading() || report.page <= 1" (click)="statementMonth = report.month; loadStatement(report.page - 1)">Anterior</button>
+            <button class="secondary" [disabled]="loading() || report.page * report.pageSize >= report.total" (click)="statementMonth = report.month; loadStatement(report.page + 1)">Próxima</button>
+          </div>
+          <p class="hint">Página {{ report.page }}</p>
+        }
+      </section>
       <section class="section">
         <h3>Minhas categorias</h3>
         @for (category of categories(); track category.id) {
