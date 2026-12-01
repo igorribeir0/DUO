@@ -3,17 +3,17 @@
   @if (dashboard(); as data) {
 
     <header class="topbar">
-      <div class="brand">duo<span>.</span></div>
+      <div class="brand brand-lockup"><img src="duo-mark.svg" alt="" width="38" height="38"><span class="wordmark">duo<i>.</i></span></div>
       <button class="secondary" [disabled]="loading()" (click)="logout()">
         Sair
       </button>
     </header>
 
     <nav class="tabs" aria-label="Navegação principal">
-      <button [class.active]="tab === 'home'" [attr.aria-current]="tab === 'home' ? 'page' : null" [disabled]="loading()" (click)="selectTab('home')">Início</button>
-      <button [class.active]="tab === 'finance'" [attr.aria-current]="tab === 'finance' ? 'page' : null" [disabled]="loading()" (click)="selectTab('finance')">Finanças</button>
-      <button [class.active]="tab === 'couple'" [attr.aria-current]="tab === 'couple' ? 'page' : null" [disabled]="loading()" (click)="selectTab('couple')">Casal</button>
-      <button [class.active]="tab === 'loans'" [attr.aria-current]="tab === 'loans' ? 'page' : null" [disabled]="loading()" (click)="selectTab('loans')">Empréstimos</button>
+      <button [class.active]="tab === 'home'" [attr.aria-current]="tab === 'home' ? 'page' : null" [disabled]="loading()" (click)="selectTab('home')"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/><path d="M9 21v-7h6v7"/></svg><span>Início</span></button>
+      <button [class.active]="tab === 'finance'" [attr.aria-current]="tab === 'finance' ? 'page' : null" [disabled]="loading()" (click)="selectTab('finance')"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 10h18m-5 5h2"/></svg><span>Finanças</span></button>
+      <button [class.active]="tab === 'couple'" [attr.aria-current]="tab === 'couple' ? 'page' : null" [disabled]="loading()" (click)="selectTab('couple')"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.8 5.6a5.4 5.4 0 0 0-7.6 0L12 6.8l-1.2-1.2a5.4 5.4 0 0 0-7.6 7.6l1.2 1.2L12 22l7.6-7.6 1.2-1.2a5.4 5.4 0 0 0 0-7.6z"/></svg><span>Casal</span></button>
+      <button [class.active]="tab === 'loans'" [attr.aria-current]="tab === 'loans' ? 'page' : null" [disabled]="loading()" (click)="selectTab('loans')"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h16m-4-4 4 4-4 4M21 16H5m4-4-4 4 4 4"/></svg><span>Empréstimos</span></button>
     </nav>
 
     @if (notice()) { <p class="notice" role="status">{{ notice() }}</p> }
@@ -28,13 +28,14 @@
     @if (tab === 'home' || tab === 'finance') {
     <section class="greeting">
       <small>MINHA VIDA FINANCEIRA</small>
-      <h1>Olá, {{ userName() }}!</h1>
+      <h1>Olá, {{ firstName }}!</h1>
       <p>Cuide do presente. Construa o futuro.</p>
     </section>
 
     <section class="balance-card">
-      <small>Saldo disponível</small>
-      <h2>{{ data.totalBalance | currency:'BRL' }}</h2>
+      <div class="balance-top"><small>Saldo disponível</small><button type="button" class="balance-toggle" [attr.aria-pressed]="balanceHidden()" [attr.aria-label]="balanceHidden() ? 'Mostrar saldo total' : 'Ocultar saldo total'" (click)="toggleBalance()"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg><span>{{ balanceHidden() ? 'Mostrar' : 'Ocultar' }}</span></button></div>
+      <h2>{{ balanceHidden() ? '••••••' : (data.totalBalance | currency:'BRL') }}</h2>
+      <small class="balance-period">Resumo mensal · {{ data.month }}</small>
 
       <div class="balance-details">
         <div>
@@ -49,12 +50,12 @@
       </div>
     </section>
 
-    <div class="quick-actions">
-      <button class="secondary" [disabled]="loading() || needsRefresh()" (click)="openPanel('transaction', 1)">+ Receita</button>
-      <button class="secondary" [disabled]="loading() || needsRefresh()" (click)="openPanel('transaction', 2)">− Despesa</button>
-      <button class="secondary" [disabled]="loading() || needsRefresh()" (click)="openPanel('wallet')">+ Carteira</button>
-      <button class="secondary" [disabled]="loading() || needsRefresh()" (click)="openPanel('category')">+ Categoria</button>
-      <button class="secondary" [disabled]="loading() || needsRefresh()" (click)="openPanel('transfer')">⇄ Transferir</button>
+    <div class="quick-actions main-actions">
+      <button class="secondary" [disabled]="loading() || needsRefresh()" (click)="openPanel('transaction', 1)"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 7 7 17m0-10v10h10"/></svg><span>Receita</span></button>
+      <button class="secondary" [disabled]="loading() || needsRefresh()" (click)="openPanel('transaction', 2)"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m7 17 10-10M7 7h10v10"/></svg><span>Despesa</span></button>
+      <button class="secondary" [disabled]="loading() || needsRefresh()" (click)="openPanel('wallet')"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 10h18m-5 5h2"/></svg><span>Carteira</span></button>
+      <button class="secondary" [disabled]="loading() || needsRefresh()" (click)="openPanel('category')"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg><span>Categoria</span></button>
+      <button class="secondary" [disabled]="loading() || needsRefresh()" (click)="openPanel('transfer')"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h16m-4-4 4 4-4 4M21 16H5m4-4-4 4 4 4"/></svg><span>Transferir</span></button>
     </div>
 
     @if (tab === 'finance' && panel) {
@@ -168,15 +169,34 @@
       </section>
     }
 
+    @if (tab === 'home') {
+      <section class="section insights">
+        <div class="section-heading"><div><small>VISÃO DO MÊS</small><h3>Para onde vai seu dinheiro</h3></div><span class="period-tag">{{ data.month }}</span></div>
+        <div class="insight-totals">
+          <div><small>Resultado do mês</small><strong [class.expense]="data.monthlyResult < 0">{{ data.monthlyResult | currency:'BRL' }}</strong></div>
+          <div><small>Despesas do mês</small><strong>{{ data.expenses | currency:'BRL' }}</strong></div>
+        </div>
+        @for (category of data.expensesByCategory; track $index; let i = $index) {
+          <div class="category-row">
+            <div class="category-label"><span><i [style.backgroundColor]="categoryColor(i)"></i>{{ category.name }}</span><strong>{{ category.amount | currency:'BRL' }}</strong></div>
+            <div class="category-track" role="img" [attr.aria-label]="category.name + ': ' + category.percentage + '%'"><span [style.width.%]="chartWidth(category.percentage)" [style.backgroundColor]="categoryColor(i)"></span></div>
+            <small>{{ category.percentage }}% das despesas</small>
+          </div>
+        } @empty {
+          <p class="empty">Ainda não há despesas neste mês. Registre uma movimentação para acompanhar seus gastos.</p>
+        }
+      </section>
+    }
+
     <section class="section">
-      <h3>Minhas carteiras</h3>
+      <div class="section-heading"><h3>Minhas carteiras</h3><button class="text-action" [disabled]="loading() || needsRefresh()" (click)="openPanel('wallet')">+ Nova</button></div>
 
       @for (wallet of data.wallets; track wallet.id) {
         <article class="item">
           <span
             class="wallet-icon"
             [style.backgroundColor]="wallet.color">
-            $
+            {{ walletLabel(wallet) }}
           </span>
 
           <div class="item-content">
@@ -199,7 +219,7 @@
         track transaction.id
       ) {
         <article class="item">
-          <span class="transaction-icon">
+          <span class="transaction-icon" [class.outgoing]="transactionSign(transaction.type) === '-'">
             {{ transactionSign(transaction.type) }}
           </span>
 
@@ -525,9 +545,10 @@
     <section class="login-screen">
 
       <div class="login-card">
-        <div class="brand large">duo<span>.</span></div>
+        <div class="brand large brand-lockup"><img src="duo-mark.svg" alt="" width="68" height="68"><span class="wordmark">duo<i>.</i></span></div>
 
         <div class="login-intro">
+          <small class="login-eyebrow">FINANÇAS PESSOAIS E A DOIS</small>
           <h1>{{ registering ? 'Crie sua conta' : 'Bem-vindo ao DUO.' }}</h1>
           <p>
             Sua vida financeira, seus objetivos
