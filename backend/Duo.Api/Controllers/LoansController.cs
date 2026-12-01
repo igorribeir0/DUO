@@ -359,7 +359,7 @@ public class LoansController : ControllerBase
         });
     }
 
-    private async Task<IActionResult> ModifyAsync(
+    private Task<IActionResult> ModifyAsync(
         Guid id,
         Action<Loan, Guid> operation) => ModifyCashAsync(id, (loan, user) =>
         {
