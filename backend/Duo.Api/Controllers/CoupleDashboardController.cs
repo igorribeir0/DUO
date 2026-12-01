@@ -91,7 +91,7 @@ public class CoupleDashboardController : ControllerBase
 
         if (shareBalance)
         {
-            var wallets = await WalletQueries.ForUser(_context, userId)
+            var wallets = await WalletQueries.ForUser(_context, userId, true)
                 .AsNoTracking().ToListAsync(cancellationToken);
             balance = wallets.Sum(x => x.Balance);
         }
