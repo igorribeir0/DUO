@@ -253,6 +253,8 @@ export class DuoShell {
     void this.loadAuthOptions();
   }
 
+  reloadAccountOptions(): void { void this.loadAuthOptions(); }
+
   private async loadAuthOptions(): Promise<void> {
     try {
       this.authOptions.set(await firstValueFrom(this.http.get<{ registrationAllowed: boolean; emailEnabled: boolean; requiresVerification: boolean }>('/api/auth/options')));
