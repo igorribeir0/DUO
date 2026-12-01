@@ -47,6 +47,21 @@ interface Couple {
   isLinked?: boolean;
   name?: string;
   status: string;
+  members?: { userId: string; name: string; isMe: boolean }[];
+  privacy?: Privacy;
+  pendingInvitation?: { expiresAt: string } | null;
+}
+
+interface Privacy {
+  shareBalance: boolean;
+  shareIncome: boolean;
+  shareExpenses: boolean;
+}
+
+interface Category {
+  id: string;
+  name: string;
+  type: number;
 }
 
 interface LoanEvent {
@@ -91,6 +106,24 @@ export class DuoShell {
 
   email = '';
   password = '';
+  registerName = '';
+  registering = false;
+  tab: 'home' | 'finance' | 'couple' | 'loans' = 'home';
+  panel: 'wallet' | 'category' | 'transaction' | 'loan' | '' = '';
+  walletForm = { name: '', type: 4, initialBalance: 0 as number | null, color: '#173f35' };
+  categoryForm = { name: '', type: 2, icon: 'wallet', color: '#173f35' };
+  transactionForm = { walletId: '', categoryId: '', description: '', amount: null as number | null, type: 2, date: '', notes: '' };
+  coupleName = '';
+  inviteInput = '';
+  readonly invitation = signal<{ token: string; expiresAt: string } | null>(null);
+  privacy: Privacy = { shareBalance: false, shareIncome: false, shareExpenses: false };
+  loanForm = { description: '', notes: '', dueDate: '', items: [{ description: '', amount: null as number | null }] };
+  eventForm: { loanId: string; itemId: string; kind: 'repayment' | 'forgive'; amount: number | null; description: string; limit: number } | null = null;
+  readonly categories = signal<Category[]>([]);
+  readonly notice = signal('');
+  readonly needsRefresh = signal(false);
+  private expiryTimer: ReturnType<typeof setTimeout> | undefined;
+  private session = 0;
 
   readonly userName = signal('');
   readonly dashboard = signal<Dashboard | null>(null);
@@ -99,63 +132,76 @@ export class DuoShell {
   readonly loading = signal(false);
   readonly error = signal('');
 
+  private authHeaders() {
+    return { headers: new HttpHeaders({ Authorization: 'Bearer ' + this.accessToken }) };
+  }
+
+  private async refresh(): Promise<void> {
+    const session = this.session;
+    const options = this.authHeaders();
+    const [dashboard, couple, loanData, categories] = await Promise.all([
+      firstValueFrom(this.http.get<Dashboard>('/api/dashboard', options)),
+      firstValueFrom(this.http.get<Couple>('/api/couples/me', options)),
+      firstValueFrom(this.http.get<{ loans: Loan[] }>('/api/loans?pageSize=100', options)),
+      firstValueFrom(this.http.get<Category[]>('/api/categories', options))
+    ]);
+    if (session !== this.session) return;
+    this.dashboard.set(dashboard);
+    this.couple.set(couple);
+    this.loans.set(loanData.loans);
+    this.categories.set(categories);
+    this.privacy = { ...(couple.privacy ?? { shareBalance: false, shareIncome: false, shareExpenses: false }) };
+    if (couple.status !== 'PendingInvitation') this.invitation.set(null);
+    this.needsRefresh.set(false);
+  }
+
+  private message(error: unknown): string {
+    if (error instanceof HttpErrorResponse) {
+      if (error.status === 401) return 'E-mail, senha ou sessão inválida. Entre novamente.';
+      if (error.status === 403) return 'Você não tem permissão para esta operação.';
+      if (error.status === 429) return 'Muitas tentativas. Tente novamente em instantes.';
+      if (error.status === 0 || error.status >= 500) return 'Não foi possível confirmar a operação. Consulte os dados antes de tentar novamente.';
+      const body = error.error;
+      if (body && typeof body.message === 'string') {
+        const details = Array.isArray(body.errors) ? body.errors.filter((x: unknown) => typeof x === 'string').join(' ') : '';
+        return [body.message, details].filter(Boolean).join(' ');
+      }
+      if (error.status === 404) return 'Registro não encontrado.';
+      if (error.status === 409) return 'Operação em conflito com os dados atuais.';
+      if (error.status === 400) return 'Confira os dados informados.';
+    }
+    return 'Ocorreu um erro inesperado.';
+  }
+
   async login(): Promise<void> {
     if (this.loading()) return;
-
     this.loading.set(true);
     this.error.set('');
-
+    this.notice.set('');
+    const session = ++this.session;
     try {
-      const auth = await firstValueFrom(
-        this.http.post<AuthResponse>('/api/auth/login', {
-          email: this.email.trim(),
-          password: this.password
-        })
-      );
-
+      const auth = await firstValueFrom(this.http.post<AuthResponse>('/api/auth/login', {
+        email: this.email.trim(), password: this.password
+      }));
+      if (session !== this.session) return;
       this.accessToken = auth.accessToken;
-
-      const headers = new HttpHeaders({
-        Authorization: `Bearer ${this.accessToken}`
-      });
-
-      const [dashboard, couple, loanData] =
-        await Promise.all([
-          firstValueFrom(
-            this.http.get<Dashboard>(
-              '/api/dashboard', { headers }
-            )
-          ),
-          firstValueFrom(
-            this.http.get<Couple>(
-              '/api/couples/me', { headers }
-            )
-          ),
-          firstValueFrom(
-            this.http.get<{ loans: Loan[] }>(
-              '/api/loans', { headers }
-            )
-          )
-        ]);
-
-      this.dashboard.set(dashboard);
-      this.couple.set(couple);
-      this.loans.set(loanData.loans);
+      await this.refresh();
+      if (session !== this.session) return;
       this.userName.set(auth.name);
-
+      const ttl = Date.parse(auth.expiresAt) - Date.now();
+      if (!Number.isFinite(ttl) || ttl <= 0) {
+        this.logout();
+        this.error.set('Sessão expirada. Entre novamente.');
+        return;
+      }
+      this.expiryTimer = setTimeout(() => {
+        this.logout();
+        this.error.set('Sua sessão expirou. Entre novamente.');
+      }, ttl);
     } catch (error: unknown) {
-      this.logout();
-
-      if (error instanceof HttpErrorResponse) {
-        if (error.status === 401) {
-          this.error.set('E-mail, senha ou sessão inválida.');
-        } else if (error.status === 429) {
-          this.error.set('Muitas tentativas. Tente novamente.');
-        } else {
-          this.error.set('Não foi possível conectar ao DUO.');
-        }
-      } else {
-        this.error.set('Ocorreu um erro inesperado.');
+      if (session === this.session) {
+        this.logout();
+        this.error.set(this.message(error));
       }
     } finally {
       this.password = '';
@@ -163,15 +209,244 @@ export class DuoShell {
     }
   }
 
+  async register(): Promise<void> {
+    if (this.loading()) return;
+    this.loading.set(true);
+    this.error.set('');
+    this.notice.set('');
+    try {
+      await firstValueFrom(this.http.post('/api/auth/register', {
+        name: this.registerName.trim(), email: this.email.trim(), password: this.password
+      }));
+      this.registering = false;
+      this.registerName = '';
+      this.notice.set('Conta criada! Entre com seu e-mail e senha.');
+    } catch (error: unknown) {
+      this.error.set(this.message(error));
+    } finally {
+      this.password = '';
+      this.loading.set(false);
+    }
+  }
+
+  toggleRegister(): void {
+    this.registering = !this.registering;
+    this.error.set('');
+    this.notice.set('');
+    this.password = '';
+  }
+
   logout(): void {
+    this.session++;
+    clearTimeout(this.expiryTimer);
     this.accessToken = '';
     this.email = '';
     this.password = '';
+    this.registerName = '';
+    this.registering = false;
     this.userName.set('');
     this.dashboard.set(null);
     this.couple.set(null);
     this.loans.set([]);
+    this.categories.set([]);
+    this.invitation.set(null);
     this.error.set('');
+    this.notice.set('');
+    this.needsRefresh.set(false);
+    this.tab = 'home';
+    this.panel = '';
+    this.coupleName = '';
+    this.inviteInput = '';
+    this.privacy = { shareBalance: false, shareIncome: false, shareExpenses: false };
+    this.resetForms();
+  }
+
+  private resetForms(): void {
+    this.walletForm = { name: '', type: 4, initialBalance: 0, color: '#173f35' };
+    this.categoryForm = { name: '', type: 2, icon: 'wallet', color: '#173f35' };
+    this.transactionForm = { walletId: '', categoryId: '', description: '', amount: null, type: 2, date: '', notes: '' };
+    this.loanForm = { description: '', notes: '', dueDate: '', items: [{ description: '', amount: null }] };
+    this.eventForm = null;
+  }
+
+  selectTab(tab: typeof this.tab): void {
+    this.tab = tab;
+    this.panel = '';
+    this.eventForm = null;
+  }
+
+  openPanel(panel: typeof this.panel, type = 2): void {
+    this.panel = panel;
+    this.tab = panel === 'loan' ? 'loans' : 'finance';
+    if (panel === 'transaction') {
+      this.transactionForm.type = type;
+      this.transactionForm.categoryId = '';
+      this.transactionForm.walletId = this.dashboard()?.wallets[0]?.id ?? '';
+    }
+  }
+
+  private validAmount(value: number | null, signed = false): value is number {
+    return value !== null && Number.isFinite(value) && (signed || value > 0) &&
+      Math.abs(value) <= 999999999.99 && Math.abs(value * 100 - Math.round(value * 100)) < 0.0001;
+  }
+
+  private invalid(message: string): void {
+    this.error.set(message);
+    this.notice.set('');
+  }
+
+  async reload(): Promise<void> {
+    if (this.loading()) return;
+    this.loading.set(true);
+    this.error.set('');
+    const session = this.session;
+    try {
+      await this.refresh();
+    } catch (error: unknown) {
+      if (session === this.session) this.handleFailure(error);
+    } finally {
+      this.loading.set(false);
+    }
+  }
+
+  private handleFailure(error: unknown): void {
+    if (error instanceof HttpErrorResponse && error.status === 401) this.logout();
+    this.error.set(this.message(error));
+  }
+
+  private async mutate<T>(request: () => Promise<T>, success: string, after?: (data: T) => void): Promise<void> {
+    if (this.loading() || this.needsRefresh()) return;
+    this.loading.set(true);
+    this.notice.set('');
+    this.error.set('');
+    const session = this.session;
+    try {
+      let result: T;
+      try {
+        result = await request();
+      } catch (error: unknown) {
+        if (session !== this.session) return;
+        if (error instanceof HttpErrorResponse && (error.status === 0 || error.status >= 500)) {
+          this.needsRefresh.set(true);
+        }
+        this.handleFailure(error);
+        return;
+      }
+      if (session !== this.session) return;
+      after?.(result);
+      this.notice.set(success);
+      try {
+        await this.refresh();
+      } catch (error: unknown) {
+        if (session !== this.session) return;
+        if (error instanceof HttpErrorResponse && error.status === 401) {
+          this.handleFailure(error);
+          return;
+        }
+        this.needsRefresh.set(true);
+        this.error.set('Operação salva, mas não foi possível atualizar os dados. Atualize antes de continuar.');
+      }
+    } finally {
+      this.loading.set(false);
+    }
+  }
+
+  private post<T>(path: string, body: unknown = null): Promise<T> {
+    return firstValueFrom(this.http.post<T>('/api/' + path, body, this.authHeaders()));
+  }
+
+  createWallet(): void {
+    const f = this.walletForm;
+    if (!f.name.trim() || !this.validAmount(f.initialBalance, true)) return this.invalid('Informe o nome e um saldo inicial válido.');
+    void this.mutate(() => this.post('wallets', { ...f, name: f.name.trim() }), 'Carteira criada.', () => {
+      this.walletForm = { name: '', type: 4, initialBalance: 0, color: '#173f35' };
+      this.panel = '';
+    });
+  }
+
+  createCategory(): void {
+    const f = this.categoryForm;
+    if (!f.name.trim()) return this.invalid('Informe o nome da categoria.');
+    void this.mutate(() => this.post('categories', { ...f, name: f.name.trim() }), 'Categoria criada.', () => {
+      this.categoryForm.name = '';
+      this.panel = '';
+    });
+  }
+
+  filteredCategories(): Category[] {
+    return this.categories().filter(x => x.type === this.transactionForm.type);
+  }
+
+  createTransaction(): void {
+    const f = this.transactionForm;
+    if (!f.walletId || !f.description.trim() || !this.validAmount(f.amount)) return this.invalid('Informe carteira, descrição e valor positivo com até duas casas decimais.');
+    void this.mutate(() => this.post('transactions', {
+      ...f, description: f.description.trim(), categoryId: f.categoryId || null, date: f.date || null
+    }), 'Movimentação registrada.', () => {
+      this.transactionForm = { walletId: '', categoryId: '', description: '', amount: null, type: 2, date: '', notes: '' };
+      this.panel = '';
+    });
+  }
+
+  createInvite(): void {
+    if (this.coupleName.trim().length < 2) return this.invalid('Informe um nome para o casal.');
+    void this.mutate(() => this.post<{ token: string; expiresAt: string }>('couples/invite', { name: this.coupleName.trim() }), 'Convite criado. Compartilhe o código somente com seu parceiro.', data => {
+      this.invitation.set(data);
+      this.coupleName = '';
+    });
+  }
+
+  acceptInvite(): void {
+    const token = this.inviteInput.trim();
+    if (!/^[a-f0-9]{64}$/i.test(token)) return this.invalid('Informe um código de convite válido.');
+    void this.mutate(() => this.post('couples/accept', { token }), 'Contas vinculadas.', () => {
+      this.inviteInput = '';
+    });
+  }
+
+  cancelInvite(): void {
+    if (!window.confirm('Cancelar este convite?')) return;
+    void this.mutate(() => this.post('couples/cancel'), 'Convite cancelado.', () => this.invitation.set(null));
+  }
+
+  savePrivacy(): void {
+    void this.mutate(() => firstValueFrom(this.http.put('/api/couples/privacy', this.privacy, this.authHeaders())), 'Preferências de privacidade salvas.');
+  }
+
+  addLoanItem(): void {
+    if (this.loanForm.items.length < 50) this.loanForm.items.push({ description: '', amount: null });
+  }
+
+  removeLoanItem(index: number): void {
+    if (this.loanForm.items.length > 1) this.loanForm.items.splice(index, 1);
+  }
+
+  createLoan(): void {
+    const f = this.loanForm;
+    if (!f.description.trim() || !f.items.length || f.items.some(i => !i.description.trim() || !this.validAmount(i.amount))) return this.invalid('Informe a descrição e valores positivos para todos os itens.');
+    void this.mutate(() => this.post('loans', { ...f, dueDate: f.dueDate || null }), 'Empréstimo enviado para confirmação.', () => {
+      this.loanForm = { description: '', notes: '', dueDate: '', items: [{ description: '', amount: null }] };
+      this.panel = '';
+    });
+  }
+
+  loanAction(loan: Loan, action: 'confirm' | 'reject' | 'cancel'): void {
+    const label = { confirm: 'Confirmar a dívida', reject: 'Rejeitar a dívida', cancel: 'Cancelar o empréstimo' }[action];
+    if (!window.confirm(label + '?')) return;
+    void this.mutate(() => this.post('loans/' + loan.id + '/' + action), 'Empréstimo atualizado.');
+  }
+
+  startEvent(loan: Loan, item: LoanItem, kind: 'repayment' | 'forgive'): void {
+    this.eventForm = { loanId: loan.id, itemId: item.id, kind, amount: null, description: '', limit: item.outstandingAmount };
+  }
+
+  saveEvent(): void {
+    const f = this.eventForm;
+    if (!f || !this.validAmount(f.amount) || f.amount > f.limit) return this.invalid('Informe um valor positivo que não exceda o saldo do item.');
+    if (!window.confirm(f.kind === 'forgive' ? 'Confirmar o perdão deste valor?' : 'Confirmar o recebimento deste valor?')) return;
+    void this.mutate(() => this.post('loans/' + f.loanId + '/items/' + f.itemId + '/' + f.kind, {
+      amount: f.amount, description: f.description
+    }), f.kind === 'forgive' ? 'Perdão registrado.' : 'Devolução registrada.', () => this.eventForm = null);
   }
 
   loanStatus(status: string): string {
