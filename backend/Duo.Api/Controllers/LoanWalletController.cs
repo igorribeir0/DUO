@@ -38,11 +38,11 @@ public class LoanWalletController(DuoDbContext db) : ControllerBase
             .ThenInclude(i => i.Events).AsSplitQuery().ToListAsync();
         var entries = await db.Transactions.AsNoTracking()
             .Where(t => t.UserId == user.Value && t.LoanId != null &&
-                t.IsConfirmed && (t.Type == TransactionType.LoanSent ||
+                (t.Type == TransactionType.LoanSent ||
                     t.Type == TransactionType.LoanReceived ||
                     t.Type == TransactionType.LoanRepaymentSent ||
                     t.Type == TransactionType.LoanRepaymentReceived))
-            .Select(t => new { t.Id, t.LoanId, t.WalletId, t.UpdatedAt, walletName = t.Wallet.Name })
+            .Select(t => new { t.Id, t.LoanId, t.WalletId, t.UpdatedAt, t.IsConfirmed, t.Notes, walletName = t.Wallet.Name })
             .ToListAsync();
         var lookup = entries.ToDictionary(t => t.Id);
         var result = new List<object>();
@@ -53,7 +53,7 @@ public class LoanWalletController(DuoDbContext db) : ControllerBase
             {
                 var id = LoanPosting.Id(user.Value, loan.Id, source, repayment);
                 if (lookup.TryGetValue(id, out var entry))
-                    result.Add(new { loanId = loan.Id, sourceId = source, repayment, entry.WalletId, entry.walletName, entry.UpdatedAt });
+                    result.Add(new { loanId = loan.Id, sourceId = source, repayment, entry.WalletId, entry.walletName, entry.UpdatedAt, entry.IsConfirmed, entry.Notes });
             }
             Add(item.Id, false);
             foreach (var e in item.Events.Where(e => e.Type == LoanEventType.Repayment))
@@ -75,7 +75,8 @@ public class LoanWalletController(DuoDbContext db) : ControllerBase
                 .SingleOrDefaultAsync(l => l.Id == loanId);
             if (loan == null) return NotFound();
             if (loan.Status != LoanStatus.Open && loan.Status != LoanStatus.PartiallySettled &&
-                loan.Status != LoanStatus.Settled)
+                loan.Status != LoanStatus.Settled && !(loan.Status == LoanStatus.PendingConfirmation &&
+                    loan.LenderUserId == user.Value && !repayment))
                 return Conflict(new { message = "Aguarde a confirmacao do emprestimo." });
 
             var wallet = await db.Wallets.SingleOrDefaultAsync(w => w.Id == request.WalletId &&
