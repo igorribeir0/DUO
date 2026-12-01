@@ -4,11 +4,28 @@
 
     <header class="topbar">
       <div class="brand">duo<span>.</span></div>
-      <button class="secondary" (click)="logout()">
+      <button class="secondary" [disabled]="loading()" (click)="logout()">
         Sair
       </button>
     </header>
 
+    <nav class="tabs" aria-label="Navegação principal">
+      <button [class.active]="tab === 'home'" [attr.aria-current]="tab === 'home' ? 'page' : null" (click)="selectTab('home')">Início</button>
+      <button [class.active]="tab === 'finance'" [attr.aria-current]="tab === 'finance' ? 'page' : null" (click)="selectTab('finance')">Finanças</button>
+      <button [class.active]="tab === 'couple'" [attr.aria-current]="tab === 'couple' ? 'page' : null" (click)="selectTab('couple')">Casal</button>
+      <button [class.active]="tab === 'loans'" [attr.aria-current]="tab === 'loans' ? 'page' : null" (click)="selectTab('loans')">Empréstimos</button>
+    </nav>
+
+    @if (notice()) { <p class="notice" role="status">{{ notice() }}</p> }
+    @if (error()) { <p class="error feedback" role="alert">{{ error() }}</p> }
+    <div class="toolbar">
+      <button class="secondary" [disabled]="loading()" (click)="reload()">{{ loading() ? 'Aguarde...' : 'Atualizar dados' }}</button>
+    </div>
+    @if (needsRefresh()) {
+      <p class="error">Atualize os dados e confira o histórico antes de realizar outra operação.</p>
+    }
+
+    @if (tab === 'home' || tab === 'finance') {
     <section class="greeting">
       <small>MINHA VIDA FINANCEIRA</small>
       <h1>Olá, {{ userName() }}!</h1>
@@ -31,6 +48,84 @@
         </div>
       </div>
     </section>
+
+    <div class="quick-actions">
+      <button class="secondary" [disabled]="loading() || needsRefresh()" (click)="openPanel('transaction', 1)">+ Receita</button>
+      <button class="secondary" [disabled]="loading() || needsRefresh()" (click)="openPanel('transaction', 2)">− Despesa</button>
+      <button class="secondary" [disabled]="loading() || needsRefresh()" (click)="openPanel('wallet')">+ Carteira</button>
+      <button class="secondary" [disabled]="loading() || needsRefresh()" (click)="openPanel('category')">+ Categoria</button>
+    </div>
+
+    @if (tab === 'finance' && panel) {
+      <section class="editor">
+        <div class="item-heading">
+          <h3>{{ panel === 'wallet' ? 'Nova carteira' : panel === 'category' ? 'Nova categoria' : transactionForm.type === 1 ? 'Nova receita' : 'Nova despesa' }}</h3>
+          <button class="secondary" [disabled]="loading()" (click)="panel = ''">Fechar</button>
+        </div>
+        @if (panel === 'wallet') {
+          <form #wf="ngForm" (ngSubmit)="createWallet()">
+            <label for="walletName">Nome</label>
+            <input id="walletName" name="walletName" [(ngModel)]="walletForm.name" required maxlength="100">
+            <label for="walletType">Tipo</label>
+            <select id="walletType" name="walletType" [(ngModel)]="walletForm.type">
+              <option [ngValue]="1">Conta corrente</option><option [ngValue]="2">Poupança</option>
+              <option [ngValue]="3">Dinheiro</option><option [ngValue]="4">Conta digital</option>
+              <option [ngValue]="5">Investimento</option><option [ngValue]="6">Outros</option>
+            </select>
+            <label for="initialBalance">Saldo inicial (R$)</label>
+            <input id="initialBalance" name="initialBalance" type="number" step="0.01" [(ngModel)]="walletForm.initialBalance" required>
+            <label for="walletColor">Cor</label>
+            <input id="walletColor" name="walletColor" type="color" [(ngModel)]="walletForm.color">
+            <button class="primary" [disabled]="wf.invalid || loading() || needsRefresh()">Salvar carteira</button>
+          </form>
+        }
+        @if (panel === 'category') {
+          <form #cf="ngForm" (ngSubmit)="createCategory()">
+            <label for="categoryName">Nome</label>
+            <input id="categoryName" name="categoryName" [(ngModel)]="categoryForm.name" required maxlength="100">
+            <label for="categoryType">Tipo</label>
+            <select id="categoryType" name="categoryType" [(ngModel)]="categoryForm.type">
+              <option [ngValue]="1">Receita</option><option [ngValue]="2">Despesa</option>
+            </select>
+            <label for="categoryColor">Cor</label>
+            <input id="categoryColor" name="categoryColor" type="color" [(ngModel)]="categoryForm.color">
+            <button class="primary" [disabled]="cf.invalid || loading() || needsRefresh()">Salvar categoria</button>
+          </form>
+        }
+        @if (panel === 'transaction') {
+          @if (!data.wallets.length) {
+            <p>Crie uma carteira antes de registrar movimentações.</p>
+            <button class="secondary" (click)="openPanel('wallet')">Criar carteira</button>
+          } @else {
+            <form #tf="ngForm" (ngSubmit)="createTransaction()">
+              <label for="transactionWallet">Carteira</label>
+              <select id="transactionWallet" name="transactionWallet" [(ngModel)]="transactionForm.walletId" required>
+                <option value="">Selecione</option>
+                @for (wallet of data.wallets; track wallet.id) {
+                  <option [value]="wallet.id">{{ wallet.name }}</option>
+                }
+              </select>
+              <label for="transactionCategory">Categoria (opcional)</label>
+              <select id="transactionCategory" name="transactionCategory" [(ngModel)]="transactionForm.categoryId">
+                <option value="">Sem categoria</option>
+                @for (category of filteredCategories(); track category.id) {
+                  <option [value]="category.id">{{ category.name }}</option>
+                }
+              </select>
+              <label for="transactionDescription">Descrição</label>
+              <input id="transactionDescription" name="transactionDescription" [(ngModel)]="transactionForm.description" required maxlength="250">
+              <label for="transactionAmount">Valor (R$)</label>
+              <input id="transactionAmount" name="transactionAmount" type="number" min="0.01" step="0.01" [(ngModel)]="transactionForm.amount" required>
+              <label for="transactionDate">Data (em branco: hoje)</label>
+              <input id="transactionDate" name="transactionDate" type="date" [(ngModel)]="transactionForm.date">
+              <label for="transactionNotes">Observações</label>
+              <textarea id="transactionNotes" name="transactionNotes" [(ngModel)]="transactionForm.notes" maxlength="1000"></textarea>
+              <button class="primary" [disabled]="tf.invalid || loading() || needsRefresh()">Registrar movimentação</button>
+            </form>
+          }
+        }
+      </section>
+    }
 
     <section class="section">
       <h3>Minhas carteiras</h3>
@@ -88,6 +183,17 @@
       }
     </section>
 
+    @if (tab === 'finance') {
+      <section class="section">
+        <h3>Minhas categorias</h3>
+        @for (category of categories(); track category.id) {
+          <article class="item"><strong class="item-content">{{ category.name }}</strong><small>{{ category.type === 1 ? 'Receita' : 'Despesa' }}</small></article>
+        } @empty { <p class="empty">Nenhuma categoria disponível.</p> }
+      </section>
+    }
+    }
+
+    @if (tab === 'home' || tab === 'couple') {
     <section class="section">
       <h3>Nosso espaço</h3>
 
@@ -108,8 +214,83 @@
       </article>
     </section>
 
+    @if (tab === 'couple') {
+      <section class="editor">
+        @if (couple()?.isLinked) {
+          <h3>Integrantes</h3>
+          @for (member of couple()?.members ?? []; track member.userId) {
+            <p>{{ member.name }} {{ member.isMe ? '(você)' : '' }}</p>
+          }
+          <h3>Minha privacidade</h3>
+          <form (ngSubmit)="savePrivacy()">
+            <label class="check"><input type="checkbox" name="shareBalance" [(ngModel)]="privacy.shareBalance"> Compartilhar saldo</label>
+            <label class="check"><input type="checkbox" name="shareIncome" [(ngModel)]="privacy.shareIncome"> Compartilhar receitas</label>
+            <label class="check"><input type="checkbox" name="shareExpenses" [(ngModel)]="privacy.shareExpenses"> Compartilhar despesas</label>
+            <p class="hint">As preferências são salvas. A visualização compartilhada ainda será implementada.</p>
+            <button class="primary" [disabled]="loading() || needsRefresh()">Salvar privacidade</button>
+          </form>
+        } @else if (couple()?.hasCouple) {
+          <h3>{{ couple()?.status === 'InvitationExpired' ? 'Convite expirado' : 'Convite ou vínculo pendente' }}</h3>
+          @if (invitation(); as invite) {
+            <label for="inviteCode">Código para compartilhar em privado</label>
+            <textarea id="inviteCode" readonly [value]="invite.token" rows="3"></textarea>
+            <p class="hint">Expira em {{ invite.expiresAt | date:'dd/MM/yyyy HH:mm' }}. Copie antes de sair da sessão.</p>
+          } @else {
+            <p class="hint">Se você perdeu o código, cancele o convite pendente e crie outro.</p>
+          }
+          <button class="secondary" [disabled]="loading() || needsRefresh()" (click)="cancelInvite()">Cancelar convite pendente</button>
+        } @else {
+          <h3>Criar convite</h3>
+          <form #ifrm="ngForm" (ngSubmit)="createInvite()">
+            <label for="coupleName">Nome do casal</label>
+            <input id="coupleName" name="coupleName" [(ngModel)]="coupleName" required minlength="2" maxlength="150">
+            <button class="primary" [disabled]="ifrm.invalid || loading() || needsRefresh()">Gerar convite</button>
+          </form>
+          <h3>Aceitar convite</h3>
+          <form #afrm="ngForm" (ngSubmit)="acceptInvite()">
+            <label for="inviteInput">Código recebido</label>
+            <textarea id="inviteInput" name="inviteInput" [(ngModel)]="inviteInput" required maxlength="64"></textarea>
+            <button class="primary" [disabled]="afrm.invalid || loading() || needsRefresh()">Vincular contas</button>
+          </form>
+        }
+      </section>
+    }
+    }
+
+    @if (tab === 'home' || tab === 'loans') {
     <section class="section">
-      <h3>Empréstimos</h3>
+      <div class="item-heading"><h3>Empréstimos</h3>
+        @if (couple()?.isLinked) {
+          <button class="secondary" [disabled]="loading() || needsRefresh()" (click)="openPanel('loan')">+ Emprestar</button>
+        }
+      </div>
+      @if (tab === 'loans' && panel === 'loan') {
+        <section class="editor">
+          <div class="item-heading"><h3>Novo empréstimo</h3><button class="secondary" [disabled]="loading()" (click)="panel = ''">Fechar</button></div>
+          <p class="hint">A outra pessoa deverá confirmar a dívida. Esta operação não altera os saldos das carteiras.</p>
+          <form #lf="ngForm" (ngSubmit)="createLoan()">
+            <label for="loanDescription">Descrição</label>
+            <input id="loanDescription" name="loanDescription" [(ngModel)]="loanForm.description" required maxlength="250">
+            <label for="loanDueDate">Vencimento (opcional)</label>
+            <input id="loanDueDate" name="loanDueDate" type="date" [(ngModel)]="loanForm.dueDate">
+            <label for="loanNotes">Observações</label>
+            <textarea id="loanNotes" name="loanNotes" [(ngModel)]="loanForm.notes" maxlength="1000"></textarea>
+            @for (entry of loanForm.items; track entry; let i = $index) {
+              <div class="editor-item">
+                <label [for]="'itemDescription' + i">Item {{ i + 1 }}</label>
+                <input [id]="'itemDescription' + i" [name]="'itemDescription' + i" [(ngModel)]="entry.description" required maxlength="250" placeholder="Descrição">
+                <label [for]="'itemAmount' + i">Valor (R$)</label>
+                <input [id]="'itemAmount' + i" [name]="'itemAmount' + i" [(ngModel)]="entry.amount" type="number" min="0.01" step="0.01" required>
+                @if (loanForm.items.length > 1) {
+                  <button type="button" class="secondary" [disabled]="loading()" (click)="removeLoanItem(i)">Remover item</button>
+                }
+              </div>
+            }
+            <button type="button" class="secondary" [disabled]="loading() || loanForm.items.length >= 50" (click)="addLoanItem()">+ Adicionar item</button>
+            <button class="primary" [disabled]="lf.invalid || loading() || needsRefresh()">Enviar empréstimo</button>
+          </form>
+        </section>
+      }
 
       @for (loan of loans(); track loan.id) {
         <article class="loan-card">
@@ -158,6 +339,16 @@
             </div>
           </div>
 
+          @if (tab === 'loans' && loan.status === 'PendingConfirmation') {
+            <div class="quick-actions">
+              @if (loan.isLender) {
+                <button class="secondary" [disabled]="loading() || needsRefresh()" (click)="loanAction(loan, 'cancel')">Cancelar</button>
+              } @else {
+                <button class="primary" [disabled]="loading() || needsRefresh()" (click)="loanAction(loan, 'confirm')">Confirmar dívida</button>
+                <button class="secondary" [disabled]="loading() || needsRefresh()" (click)="loanAction(loan, 'reject')">Rejeitar</button>
+              }
+            </div>
+          }
           <details class="loan-items">
             <summary>Ver itens e histórico</summary>
 
@@ -174,6 +365,26 @@
                   {{ item.isSettled ? 'Quitado' : 'Pendente' }}
                   · Original: {{ item.amount | currency:'BRL' }}
                 </small>
+
+                @if (tab === 'loans' && loan.isLender && (loan.status === 'Open' || loan.status === 'PartiallySettled') && !item.isSettled) {
+                  <div class="quick-actions">
+                    <button class="secondary" [disabled]="loading() || needsRefresh()" (click)="startEvent(loan, item, 'repayment')">Registrar devolução</button>
+                    <button class="secondary" [disabled]="loading() || needsRefresh()" (click)="startEvent(loan, item, 'forgive')">Perdoar valor</button>
+                  </div>
+                  @if (eventForm; as edit) {
+                    @if (edit.loanId === loan.id && edit.itemId === item.id) {
+                      <form class="editor-item" #ef="ngForm" (ngSubmit)="saveEvent()">
+                        <h4>{{ edit.kind === 'forgive' ? 'Perdoar dívida' : 'Registrar devolução' }}</h4>
+                        <label [for]="'eventAmount' + item.id">Valor (até {{ edit.limit | currency:'BRL' }})</label>
+                        <input [id]="'eventAmount' + item.id" name="eventAmount" type="number" min="0.01" [max]="edit.limit" step="0.01" [(ngModel)]="edit.amount" required>
+                        <label [for]="'eventDescription' + item.id">Observações</label>
+                        <textarea [id]="'eventDescription' + item.id" name="eventDescription" [(ngModel)]="edit.description" maxlength="500"></textarea>
+                        <button class="primary" [disabled]="ef.invalid || loading() || needsRefresh()">Salvar</button>
+                        <button type="button" class="secondary" [disabled]="loading()" (click)="eventForm = null">Cancelar</button>
+                      </form>
+                    }
+                  }
+                }
 
                 @for (event of item.events; track event.id) {
                   <div class="history">
@@ -199,6 +410,8 @@
       }
     </section>
 
+    }
+
     <footer>DUO — Minha vida. Nossa vida.</footer>
 
   } @else {
@@ -209,14 +422,19 @@
         <div class="brand large">duo<span>.</span></div>
 
         <div class="login-intro">
-          <h1>Bem-vindo ao DUO.</h1>
+          <h1>{{ registering ? 'Crie sua conta' : 'Bem-vindo ao DUO.' }}</h1>
           <p>
             Sua vida financeira, seus objetivos
             e seus planos a dois.
           </p>
         </div>
 
-        <form (ngSubmit)="login()">
+        <form #authForm="ngForm" (ngSubmit)="registering ? register() : login()">
+          @if (registering) {
+            <label for="registerName">Seu nome</label>
+            <input id="registerName" name="registerName" [(ngModel)]="registerName" required minlength="2" maxlength="150" autocomplete="name">
+          }
+          @if (notice()) { <p class="notice" role="status">{{ notice() }}</p> }
           <label for="email">E-mail</label>
 
           <input
@@ -237,10 +455,12 @@
             type="password"
             [(ngModel)]="password"
             placeholder="Digite sua senha"
-            autocomplete="current-password"
+            [attr.autocomplete]="registering ? 'new-password' : 'current-password'"
+            [minlength]="registering ? 8 : 1" maxlength="128"
             required
           />
 
+          @if (registering) { <p class="hint">Use ao menos 8 caracteres, incluindo maiúsculas, minúsculas, número e símbolo.</p> }
           @if (error()) {
             <p class="error" role="alert">{{ error() }}</p>
           }
@@ -248,13 +468,14 @@
           <button
             class="primary"
             type="submit"
-            [disabled]="loading() || !email || !password">
+            [disabled]="loading() || authForm.invalid || !email || !password">
 
-            {{ loading() ? 'Entrando...' : 'Entrar' }}
+            {{ loading() ? 'Aguarde...' : registering ? 'Criar conta' : 'Entrar' }}
 
           </button>
         </form>
 
+        <button class="secondary switch-auth" [disabled]="loading()" (click)="toggleRegister()">{{ registering ? 'Já tenho uma conta' : 'Criar minha conta' }}</button>
         <footer>Minha vida. Nossa vida.</footer>
       </div>
 
