@@ -488,6 +488,10 @@ export class DuoShell {
       });
   }
 
+  canCancelCardPurchase(purchase: CardPurchase): boolean {
+    return !purchase.isCancelled && !purchase.installments.some(i => i.isPaid);
+  }
+
   cancelCardPurchase(purchase: CardPurchase): void {
     if (purchase.isCancelled || purchase.installments.some(i => i.isPaid)) return;
     if (!window.confirm('Cancelar o registro desta compra? Isso não solicita um estorno ao banco.')) return;
