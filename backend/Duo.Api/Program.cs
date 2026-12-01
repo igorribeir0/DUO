@@ -2,6 +2,9 @@
 using Duo.Api.Services;
 using Duo.Infrastructure;
 using Duo.Infrastructure.Identity;
+using Duo.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
@@ -113,7 +116,35 @@ if (app.Environment.IsDevelopment())
     app.MapOpenApi();
 }
 
-app.UseHttpsRedirection();
+// Railway terminates HTTPS at the edge. Only bypass redirection when
+// explicitly configured for that trusted deployment topology.
+if (!builder.Configuration.GetValue<bool>("Duo:BehindHttpsProxy"))
+{
+    app.UseHttpsRedirection();
+}
+
+app.Use(async (context, next) =>
+{
+    context.Response.Headers["X-Content-Type-Options"] = "nosniff";
+    context.Response.Headers["Referrer-Policy"] = "no-referrer";
+    context.Response.Headers["X-Frame-Options"] = "DENY";
+    if (context.Request.Path.StartsWithSegments("/api"))
+        context.Response.Headers.CacheControl = "no-store";
+    await next();
+});
+
+app.UseDefaultFiles();
+var contentTypes = new FileExtensionContentTypeProvider();
+contentTypes.Mappings[".webmanifest"] = "application/manifest+json";
+app.UseStaticFiles(new StaticFileOptions
+{
+    ContentTypeProvider = contentTypes,
+    OnPrepareResponse = context =>
+    {
+        // Avoid stale app entry points and never store private responses.
+        context.Context.Response.Headers.CacheControl = "no-cache";
+    }
+});
 
 app.UseRouting();
 
@@ -131,5 +162,21 @@ app.MapGet("/health", () => Results.Ok(new
     status = "Online",
     timestamp = DateTime.UtcNow
 }));
+
+// Readiness verifies DB connectivity without returning connection details.
+app.MapGet("/ready", async (DuoDbContext db, CancellationToken ct) =>
+{
+    try
+    {
+        if (await db.Database.CanConnectAsync(ct) &&
+            !(await db.Database.GetPendingMigrationsAsync(ct)).Any())
+            return Results.Ok(new { status = "Ready" });
+    }
+    catch (Exception) when (!ct.IsCancellationRequested)
+    {
+        // Do not expose DB error details in public health responses.
+    }
+    return Results.StatusCode(503);
+});
 
 app.Run();

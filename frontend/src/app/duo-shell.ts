@@ -254,7 +254,7 @@ export class DuoShell {
   private message(error: unknown): string {
     if (error instanceof HttpErrorResponse) {
       if (error.status === 401) return 'E-mail, senha ou sessão inválida. Entre novamente.';
-      if (error.status === 403) return 'Você não tem permissão para esta operação.';
+      if (error.status === 403) return error.error?.message === 'Cadastro fechado durante o piloto.' ? 'Cadastro fechado durante o piloto.' : 'Você não tem permissão para esta operação.';
       if (error.status === 429) return 'Muitas tentativas. Tente novamente em instantes.';
       if (error.status === 0 || error.status >= 500) return 'Não foi possível confirmar a operação. Consulte os dados antes de tentar novamente.';
       const body = error.error;
