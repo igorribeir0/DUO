@@ -43,7 +43,7 @@ public class DashboardController : ControllerBase
         }
 
         var wallets = await WalletQueries
-            .ForUser(_context, userId.Value)
+            .ForUser(_context, userId.Value, true)
             .ToListAsync();
 
         var transactions = _context.Transactions
@@ -116,7 +116,7 @@ public class DashboardController : ControllerBase
                     (income - expenses) / income * 100m,
                     2)
                 : 0m,
-            wallets,
+            wallets = wallets.Where(x => x.IsActive),
 
             expensesByCategory = categories.Select(x => new
             {
