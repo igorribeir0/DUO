@@ -483,6 +483,7 @@ export class DuoShell {
       this.error.set(this.message(error));
     } finally {
       this.password = '';
+      this.repeatPassword = '';
       this.loading.set(false);
     }
   }
