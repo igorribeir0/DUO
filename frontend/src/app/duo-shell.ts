@@ -440,7 +440,7 @@ export class DuoShell {
     const session = this.session;
     try { await this.refreshInsights(session); }
     catch (error: unknown) { if (session === this.session) this.handleFailure(error); }
-    finally { if (session === this.session) this.loading.set(false); }
+    finally { this.loading.set(false); }
   }
 
   private authHeaders() {
