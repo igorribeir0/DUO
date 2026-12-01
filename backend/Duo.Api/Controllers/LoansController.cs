@@ -1,4 +1,8 @@
-﻿using Duo.Api.Contracts.Loans;
+﻿using System.Data;
+using System.Security.Cryptography;
+using System.Text;
+using Duo.Api.Contracts.Loans;
+using Npgsql;
 using Duo.Api.Helpers;
 using Duo.Domain.Entities;
 using Duo.Infrastructure.Persistence;
@@ -58,6 +62,8 @@ public class LoansController : ControllerBase
         if (userId == null)
             return Unauthorized();
 
+        return await Atomic(async () =>
+        {
         var coupleId = await GetLinkedCoupleAsync(
             userId.Value);
 
@@ -125,13 +131,28 @@ public class LoansController : ControllerBase
             ? FinanceCalendar.ToUtc(request.DueDate.Value)
             : null;
 
+        if (request.SourceWalletId.HasValue &&
+            !await _context.Wallets.AnyAsync(w => w.Id == request.SourceWalletId.Value &&
+                w.UserId == userId.Value && w.IsActive))
+            return NotFound(new { message = "Carteira de origem nao encontrada." });
+
+        if (request.RequestId == Guid.Empty)
+            return BadRequest(new { message = "Identificador da operacao invalido." });
+        Guid? stableId = request.RequestId.HasValue
+            ? new Guid(SHA256.HashData(Encoding.UTF8.GetBytes(
+                $"duo:loan-create:v1:{userId.Value:N}:{request.RequestId.Value:N}")).AsSpan(0, 16))
+            : null;
+        if (stableId.HasValue && await _context.Loans.AnyAsync(l => l.Id == stableId.Value))
+            return Conflict(new { message = "Emprestimo ja registrado. Consulte a lista antes de iniciar outro." });
+
         var loan = new Loan(
             coupleId.Value,
             userId.Value,
             partnerId.Value,
             request.Description.Trim(),
             dueDate,
-            request.Notes);
+            request.Notes,
+            stableId);
 
         foreach (var item in request.Items)
         {
@@ -141,11 +162,18 @@ public class LoansController : ControllerBase
         }
 
         _context.Loans.Add(loan);
+        if (request.SourceWalletId.HasValue)
+        {
+            foreach (var item in loan.Items)
+                _context.Transactions.Add(LoanPosting.Create(userId.Value, loan.Id, item.Id, false,
+                    request.SourceWalletId.Value, item.Amount, loan.LoanDate, true));
+        }
 
         await _context.SaveChangesAsync();
 
         return StatusCode(201,
             ToResponse(loan, userId.Value));
+        });
     }
 
     [HttpGet]
@@ -234,11 +262,25 @@ public class LoansController : ControllerBase
         return Ok(ToResponse(loan, userId.Value));
     }
 
+    public sealed record ConfirmLoanRequest(Guid? WalletId = null);
+
     [HttpPost("{id:guid}/confirm")]
-    public Task<IActionResult> Confirm(Guid id)
+    public Task<IActionResult> Confirm(Guid id,
+        [FromBody(EmptyBodyBehavior = Microsoft.AspNetCore.Mvc.ModelBinding.EmptyBodyBehavior.Allow)] ConfirmLoanRequest? request = null)
     {
-        return ModifyAsync(id,
-            (loan, userId) => loan.Confirm(userId));
+        return ModifyCashAsync(id, async (loan, userId) =>
+        {
+            loan.Confirm(userId);
+            if (request?.WalletId is Guid walletId)
+            {
+                if (!await _context.Wallets.AnyAsync(w => w.Id == walletId &&
+                    w.UserId == userId && w.IsActive))
+                    throw new ArgumentException("Carteira de recebimento invalida.");
+                foreach (var item in loan.Items)
+                    _context.Transactions.Add(LoanPosting.Create(userId, loan.Id, item.Id, false,
+                        walletId, item.Amount, loan.LoanDate, false));
+            }
+        });
     }
 
     [HttpPost("{id:guid}/reject")]
@@ -295,12 +337,22 @@ public class LoansController : ControllerBase
             });
         }
 
-        return await ModifyAsync(id, (loan, userId) =>
+        return await ModifyCashAsync(id, async (loan, userId) =>
         {
             var item = loan.Items
                 .FirstOrDefault(x => x.Id == itemId)
                 ?? throw new InvalidOperationException(
                     "Item nao encontrado.");
+
+            if (request.ExpectedUpdatedAt.HasValue && loan.UpdatedAt != request.ExpectedUpdatedAt)
+                throw new InvalidOperationException("Emprestimo alterado. Consulte novamente.");
+            if (forgive && request.WalletId.HasValue)
+                throw new ArgumentException("Perdao nao movimenta carteira.");
+            if (request.WalletId.HasValue && !request.ExpectedUpdatedAt.HasValue)
+                throw new ArgumentException("Atualize a versao do emprestimo.");
+            if (request.WalletId.HasValue && !await _context.Wallets.AnyAsync(w =>
+                w.Id == request.WalletId.Value && w.UserId == userId && w.IsActive))
+                throw new ArgumentException("Carteira de recebimento invalida.");
 
             var existingEvents = item.Events
                 .Select(x => x.Id)
@@ -327,12 +379,21 @@ public class LoansController : ControllerBase
                 .Single(x => !existingEvents.Contains(x.Id));
 
             _context.LoanEvents.Add(newEvent);
+            if (request.WalletId.HasValue)
+                _context.Transactions.Add(LoanPosting.Create(userId, loan.Id, newEvent.Id, true,
+                    request.WalletId.Value, newEvent.Amount, newEvent.EventDate, true));
         });
     }
 
-    private async Task<IActionResult> ModifyAsync(
+    private Task<IActionResult> ModifyAsync(
         Guid id,
-        Action<Loan, Guid> operation)
+        Action<Loan, Guid> operation) => ModifyCashAsync(id, (loan, user) =>
+        {
+            operation(loan, user);
+            return Task.CompletedTask;
+        });
+
+    private async Task<IActionResult> ModifyCashAsync(Guid id, Func<Loan, Guid, Task> operation)
     {
         var userId = await CurrentUser
             .GetActiveUserIdAsync(User, _context);
@@ -340,6 +401,8 @@ public class LoansController : ControllerBase
         if (userId == null)
             return Unauthorized();
 
+        return await Atomic(async () =>
+        {
         var coupleId = await GetLinkedCoupleAsync(
             userId.Value);
 
@@ -359,7 +422,7 @@ public class LoansController : ControllerBase
 
         try
         {
-            operation(loan, userId.Value);
+            await operation(loan, userId.Value);
 
             await _context.SaveChangesAsync();
 
@@ -395,7 +458,35 @@ public class LoansController : ControllerBase
                 message = "O emprestimo foi alterado. Consulte novamente."
             });
         }
+        });
     }
+
+    private async Task<IActionResult> Atomic(Func<Task<IActionResult>> operation)
+    {
+        try
+        {
+            await using var tx = await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+            var result = await operation();
+            if (result is OkObjectResult || result is ObjectResult { StatusCode: 201 })
+                await tx.CommitAsync();
+            return result;
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return Conflict(new { message = "Dados alterados. Consulte novamente." });
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException pg && Concurrent(pg))
+        {
+            return Conflict(new { message = "Operacao concorrente. Consulte novamente." });
+        }
+        catch (PostgresException ex) when (Concurrent(ex))
+        {
+            return Conflict(new { message = "Operacao concorrente. Consulte novamente." });
+        }
+    }
+
+    private static bool Concurrent(PostgresException ex) => ex.SqlState == PostgresErrorCodes.SerializationFailure ||
+        ex.SqlState == PostgresErrorCodes.DeadlockDetected || ex.SqlState == PostgresErrorCodes.UniqueViolation;
 
     private static object ToResponse(
         Loan loan,
@@ -411,6 +502,7 @@ public class LoansController : ControllerBase
             loan.Notes,
             loan.LoanDate,
             loan.DueDate,
+            loan.UpdatedAt,
 
             status = loan.Status.ToString(),
 

@@ -21,6 +21,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Duo.Domain\Duo.Domain.csproj" />
     <ProjectReference Include="..\Duo.Application\Duo.Application.csproj" />
+    <ProjectReference Include="..\Duo.Api\Duo.Api.csproj" />
   </ItemGroup>
 
 </Project>

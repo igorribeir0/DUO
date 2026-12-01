@@ -121,6 +121,7 @@ interface LoanItem {
 
 interface Loan {
   id: string;
+  updatedAt: string | null;
   description: string;
   status: string;
   isLender: boolean;
@@ -160,13 +161,17 @@ export class DuoShell {
   inviteInput = '';
   readonly invitation = signal<{ token: string; expiresAt: string } | null>(null);
   privacy: Privacy = { shareBalance: false, shareIncome: false, shareExpenses: false };
-  loanForm = { description: '', notes: '', dueDate: '', items: [{ description: '', amount: null as number | null }] };
-  eventForm: { loanId: string; itemId: string; kind: 'repayment' | 'forgive'; amount: number | null; description: string; limit: number } | null = null;
+  private loanRequestId = '';
+  confirmingLoanId = '';
+  confirmWalletId = '';
+  loanForm = { description: '', notes: '', dueDate: '', sourceWalletId: '', items: [{ description: '', amount: null as number | null }] };
+  eventForm: { loanId: string; itemId: string; kind: 'repayment' | 'forgive'; amount: number | null; description: string; limit: number; walletId: string; expectedUpdatedAt: string | null } | null = null;
   readonly allWallets = signal<Wallet[]>([]);
-  readonly loanPostings = signal<{ loanId: string; sourceId: string; repayment: boolean; walletId: string; walletName: string }[]>([]);
+  readonly loanPostings = signal<{ loanId: string; sourceId: string; repayment: boolean; walletId: string; walletName: string; isConfirmed: boolean; updatedAt: string | null; notes: string | null }[]>([]);
   editingWallet: Wallet | null = null;
+  adjustmentForm: { wallet: Wallet; actualBalance: number | null; reason: string } | null = null;
   statementWalletId = '';
-  postingForm: { loanId: string; sourceId: string; repayment: boolean; walletId: string; amount: number; incoming: boolean } | null = null;
+  postingForm: { loanId: string; sourceId: string; repayment: boolean; walletId: string; amount: number; incoming: boolean; expectedUpdatedAt: string | null } | null = null;
   readonly categories = signal<Category[]>([]);
   readonly statement = signal<Statement | null>(null);
   statementMonth = '';
@@ -236,7 +241,7 @@ export class DuoShell {
       firstValueFrom(this.http.get<Category[]>('/api/categories', options)),
       this.fetchStatement(1),
       firstValueFrom(this.http.get<Wallet[]>('/api/wallets?includeArchived=true', options)),
-      firstValueFrom(this.http.get<{ loanId: string; sourceId: string; repayment: boolean; walletId: string; walletName: string }[]>('/api/loans/wallet-postings', options))
+      firstValueFrom(this.http.get<{ loanId: string; sourceId: string; repayment: boolean; walletId: string; walletName: string; isConfirmed: boolean; updatedAt: string | null; notes: string | null }[]>('/api/loans/wallet-postings', options))
     ]);
     if (session !== this.session) return;
     this.dashboard.set(dashboard);
@@ -374,6 +379,10 @@ export class DuoShell {
     this.categories.set([]);
     this.allWallets.set([]);
     this.loanPostings.set([]);
+    this.confirmingLoanId = '';
+    this.confirmWalletId = '';
+    this.loanRequestId = '';
+    this.adjustmentForm = null;
     this.statementWalletId = '';
     this.postingForm = null;
     this.editingWallet = null;
@@ -399,7 +408,7 @@ export class DuoShell {
     this.walletForm = { name: '', type: 4, initialBalance: 0, color: '#173f35' };
     this.categoryForm = { name: '', type: 2, icon: 'wallet', color: '#173f35' };
     this.transactionForm = { walletId: '', categoryId: '', description: '', amount: null, type: 2, date: '', notes: '' };
-    this.loanForm = { description: '', notes: '', dueDate: '', items: [{ description: '', amount: null }] };
+    this.loanForm = { description: '', notes: '', dueDate: '', sourceWalletId: '', items: [{ description: '', amount: null }] };
     this.eventForm = null;
   }
 
@@ -412,6 +421,8 @@ export class DuoShell {
   selectLoanView(view: typeof this.loanView): void {
     if (this.loading()) return;
     this.loanView = view;
+    this.confirmingLoanId = '';
+    this.confirmWalletId = '';
     this.eventForm = null;
     this.postingForm = null;
   }
@@ -441,6 +452,7 @@ export class DuoShell {
     this.panel = '';
     this.editingEntry = null;
     this.editingWallet = null;
+    this.adjustmentForm = null;
     this.postingForm = null;
     this.eventForm = null;
     if (tab === 'couple') void this.reload();
@@ -450,6 +462,7 @@ export class DuoShell {
     this.clearCoupleSummary();
     this.editingEntry = null;
     this.editingWallet = null;
+    this.adjustmentForm = null;
     if (panel === 'wallet') this.walletForm = { name: '', type: 4, initialBalance: 0, color: '#173f35' };
     this.panel = panel;
     this.tab = panel === 'loan' ? 'loans' : 'finance';
@@ -589,17 +602,57 @@ export class DuoShell {
       wallet.isActive ? 'Carteira arquivada.' : 'Carteira reativada.');
   }
 
-  postingName(loanId: string, sourceId: string, repayment: boolean): string | null {
-    return this.loanPostings().find(p => p.loanId === loanId && p.sourceId === sourceId && p.repayment === repayment)?.walletName ?? null;
+  posting(loanId: string, sourceId: string, repayment: boolean) {
+    return this.loanPostings().find(p => p.loanId === loanId && p.sourceId === sourceId && p.repayment === repayment);
+  }
+
+  cancelPosting(loanId: string, sourceId: string, repayment: boolean): void {
+    const entry = this.posting(loanId, sourceId, repayment);
+    if (!entry?.isConfirmed) return;
+    const reason = window.prompt('Motivo do estorno de caixa (a dívida não será alterada):');
+    if (!reason?.trim()) return;
+    if (reason.trim().length > 200) return this.invalid('O motivo deve ter até 200 caracteres.');
+    void this.mutate(() => this.post('loans/' + loanId + '/wallet-postings/' + sourceId + '/cancel?repayment=' + repayment,
+      { reason: reason.trim(), expectedUpdatedAt: entry.updatedAt }), 'Lançamento estornado. A dívida permanece igual.');
+  }
+
+  startAdjustment(wallet: Wallet): void {
+    if (!wallet.isActive) return;
+    this.adjustmentForm = { wallet, actualBalance: wallet.balance, reason: '' };
+  }
+
+  saveAdjustment(): void {
+    const f = this.adjustmentForm;
+    if (!f || !this.validAmount(f.actualBalance, true) || !f.reason.trim()) return this.invalid('Informe o saldo real e o motivo.');
+    if (!window.confirm('Registrar a diferença como ajuste de saldo, sem receita ou despesa?')) return;
+    void this.mutate(() => this.post('wallets/' + f.wallet.id + '/adjustments', {
+      expectedBalance: f.wallet.balance, actualBalance: f.actualBalance,
+      expectedUpdatedAt: f.wallet.updatedAt, reason: f.reason.trim()
+    }), 'Saldo ajustado.', () => this.adjustmentForm = null);
+  }
+
+  get loanTotal(): number {
+    return this.loanForm.items.reduce((total, item) => total + (Number(item.amount) || 0), 0);
+  }
+
+  get loanSourceWallet(): Wallet | undefined {
+    return this.dashboard()?.wallets.find(w => w.id === this.loanForm.sourceWalletId);
+  }
+
+  resetLoanDraft(): void {
+    if (this.loanRequestId && !window.confirm('Confira a lista de empréstimos: a tentativa anterior pode ter sido salva. Iniciar outro empréstimo?')) return;
+    this.loanRequestId = '';
+    this.loanForm = { description: '', notes: '', dueDate: '', sourceWalletId: '', items: [{ description: '', amount: null }] };
   }
 
   canPostLoan(loan: Loan): boolean {
-    return ['Open', 'PartiallySettled', 'Settled'].includes(loan.status);
+    return ['Open', 'PartiallySettled', 'Settled'].includes(loan.status) || (loan.isLender && loan.status === 'PendingConfirmation');
   }
 
   startPosting(loan: Loan, sourceId: string, amount: number, repayment: boolean): void {
     this.postingForm = { loanId: loan.id, sourceId, repayment, amount,
-      incoming: repayment ? loan.isLender : !loan.isLender, walletId: '' };
+      incoming: repayment ? loan.isLender : !loan.isLender, walletId: '',
+      expectedUpdatedAt: this.posting(loan.id, sourceId, repayment)?.updatedAt ?? null };
     window.requestAnimationFrame(() => document.getElementById('postingWallet' + loan.id)?.scrollIntoView({ block: 'center' }));
   }
 
@@ -608,7 +661,7 @@ export class DuoShell {
     if (!f || !f.walletId) return this.invalid('Selecione sua carteira.');
     if (!window.confirm('Confirme que este dinheiro realmente ' + (f.incoming ? 'entrou' : 'saiu') + ' da sua carteira e ainda não foi lançado no DUO.')) return;
     void this.mutate(() => this.post('loans/' + f.loanId + '/wallet-postings/' + f.sourceId + '?repayment=' + f.repayment,
-      { walletId: f.walletId }), 'Valor registrado na carteira.', () => this.postingForm = null);
+      { walletId: f.walletId, expectedUpdatedAt: f.expectedUpdatedAt }), 'Valor registrado na carteira.', () => this.postingForm = null);
   }
 
   createWallet(): void {
@@ -741,29 +794,57 @@ export class DuoShell {
   createLoan(): void {
     const f = this.loanForm;
     if (!f.description.trim() || !f.items.length || f.items.some(i => !i.description.trim() || !this.validAmount(i.amount))) return this.invalid('Informe a descrição e valores positivos para todos os itens.');
-    void this.mutate(() => this.post('loans', { ...f, dueDate: f.dueDate || null }), 'Empréstimo enviado para confirmação.', () => {
-      this.loanForm = { description: '', notes: '', dueDate: '', items: [{ description: '', amount: null }] };
+    if (!f.sourceWalletId) return this.invalid('Selecione a origem do dinheiro ou somente registrar a dívida.');
+    if (this.loading() || this.needsRefresh()) return;
+    if (!this.loanRequestId) {
+      if (!globalThis.crypto?.randomUUID) return this.invalid('Use uma conexão segura.');
+      this.loanRequestId = globalThis.crypto.randomUUID();
+    }
+    const sourceWalletId = f.sourceWalletId === 'none' ? null : f.sourceWalletId;
+    if (sourceWalletId && !window.confirm('Confirmar que o dinheiro realmente saiu da carteira e ainda não foi registrado?')) return;
+    void this.mutate(() => this.post('loans', { ...f, dueDate: f.dueDate || null, sourceWalletId, requestId: this.loanRequestId }), 'Empréstimo enviado para confirmação.', () => {
+      this.loanRequestId = '';
+      this.loanForm = { description: '', notes: '', dueDate: '', sourceWalletId: '', items: [{ description: '', amount: null }] };
       this.loanView = 'pending';
       this.closePanel();
     });
   }
 
+  startConfirmLoan(loan: Loan): void {
+    this.confirmingLoanId = loan.id;
+    this.confirmWalletId = '';
+  }
+
+  confirmLoan(loan: Loan): void {
+    if (this.confirmingLoanId !== loan.id || !this.confirmWalletId) return this.invalid('Escolha a forma de confirmação.');
+    const walletId = this.confirmWalletId === 'none' ? null : this.confirmWalletId;
+    if (!window.confirm(walletId ? 'Confirmar que recebeu todo o dinheiro deste empréstimo nesta carteira e ainda não o registrou?' : 'Confirmar a dívida sem movimentar a carteira?')) return;
+    void this.mutate(() => this.post('loans/' + loan.id + '/confirm', { walletId }),
+      'Empréstimo confirmado.', () => {
+        this.confirmingLoanId = '';
+        this.confirmWalletId = '';
+        this.loanView = 'active';
+      });
+  }
+
   loanAction(loan: Loan, action: 'confirm' | 'reject' | 'cancel'): void {
     const label = { confirm: 'Confirmar a dívida', reject: 'Rejeitar a dívida', cancel: 'Cancelar o empréstimo' }[action];
-    if (!window.confirm(label + '?')) return;
+    if (!window.confirm(label + '?' + (action === 'confirm' ? '' : ' Se houve saída de dinheiro, o lançamento de caixa continua registrado até uma correção explícita.'))) return;
     void this.mutate(() => this.post('loans/' + loan.id + '/' + action), 'Empréstimo atualizado.');
   }
 
   startEvent(loan: Loan, item: LoanItem, kind: 'repayment' | 'forgive'): void {
-    this.eventForm = { loanId: loan.id, itemId: item.id, kind, amount: null, description: '', limit: item.outstandingAmount };
+    this.eventForm = { loanId: loan.id, itemId: item.id, kind, amount: null, description: '', limit: item.outstandingAmount, walletId: '', expectedUpdatedAt: loan.updatedAt };
   }
 
   saveEvent(): void {
     const f = this.eventForm;
     if (!f || !this.validAmount(f.amount) || f.amount > f.limit) return this.invalid('Informe um valor positivo que não exceda o saldo do item.');
-    if (!window.confirm(f.kind === 'forgive' ? 'Confirmar o perdão deste valor?' : 'Confirmar o recebimento deste valor?')) return;
+    if (f.kind === 'repayment' && !f.walletId) return this.invalid('Escolha a carteira de recebimento ou somente baixar a dívida.');
+    if (!window.confirm(f.kind === 'forgive' ? 'Confirmar o perdão deste valor?' : 'Confirmar a devolução? Só selecione carteira se o dinheiro realmente entrou e ainda não foi registrado.')) return;
     void this.mutate(() => this.post('loans/' + f.loanId + '/items/' + f.itemId + '/' + f.kind, {
-      amount: f.amount, description: f.description
+      amount: f.amount, description: f.description, expectedUpdatedAt: f.expectedUpdatedAt,
+      walletId: f.kind === 'repayment' && f.walletId !== 'none' ? f.walletId : null
     }), f.kind === 'forgive' ? 'Perdão registrado.' : 'Devolução registrada.', () => this.eventForm = null);
   }
 
@@ -781,8 +862,8 @@ export class DuoShell {
   }
 
   transactionSign(type: number): string {
-    if ([1, 5, 7, 9].includes(type)) return '+';
-    if ([2, 4, 6, 8].includes(type)) return '-';
+    if ([1, 5, 7, 9, 11].includes(type)) return '+';
+    if ([2, 4, 6, 8, 10].includes(type)) return '-';
     return '';
   }
 }
