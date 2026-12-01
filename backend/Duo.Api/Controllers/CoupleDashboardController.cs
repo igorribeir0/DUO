@@ -107,7 +107,7 @@ public class CoupleDashboardController : ControllerBase
                 .SumAsync(x => (decimal?)x.Amount, cancellationToken) ?? 0m;
 
         if (shareExpenses)
-            expenses = await transactions.Where(x => x.Type == TransactionType.Expense)
+            expenses = await transactions.Where(x => x.Type == TransactionType.Expense || x.Type == TransactionType.CardBillPayment)
                 .SumAsync(x => (decimal?)x.Amount, cancellationToken) ?? 0m;
 
         // Null is private; zero is a real, authorized amount. No derived totals that
