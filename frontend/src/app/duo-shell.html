@@ -811,6 +811,16 @@
               </dl>
               <p class="hint">O suporte não tem acesso à senha, hash, token ou código do cliente. A recuperação envia um link somente ao endereço cadastrado.</p>
               <button class="primary" [disabled]="adminBusy() || !detail.account.active || detail.account.twoFactorEnabled || adminReason.trim().length < 8" (click)="sendAdminRecovery(detail.account.userId)">Enviar recuperação de senha</button>
+              @if (detail.maintenanceEnabled) {
+                <h3>Manutenção da conta</h3>
+                <p class="hint">Credencial: {{ detail.account.hasPassword ? 'Definida' : 'Aguardando redefinição' }}. Todas as ações exigem justificativa e ficam registradas na auditoria.</p>
+                <button class="secondary" [disabled]="adminBusy() || adminReason.trim().length < 8" (click)="maintainAdminUser(detail.account.userId, 'revoke-sessions')">Revogar sessões</button>
+                <button class="secondary" [disabled]="adminBusy() || adminReason.trim().length < 8" (click)="maintainAdminUser(detail.account.userId, 'unlock-account')">Desbloquear conta</button>
+                <button class="secondary" [disabled]="adminBusy() || !detail.account.emailConfirmed || adminReason.trim().length < 8" (click)="maintainAdminUser(detail.account.userId, 'require-password-reset')">Exigir nova senha</button>
+                <p class="hint">A redefinição obrigatória invalida a credencial anterior. O titular define a nova senha pelo link enviado ao e-mail cadastrado. Se o envio falhar, reenvie a recuperação.</p>
+              } @else {
+                <p class="hint">Manutenção de conta indisponível neste ambiente ou para esta conta.</p>
+              }
               <button class="secondary" (click)="adminDetails.set(null)">Fechar detalhes</button>
             </div>
           }
