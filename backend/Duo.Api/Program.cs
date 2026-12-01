@@ -1,4 +1,6 @@
 ﻿using System.Threading.RateLimiting;
+using System.IdentityModel.Tokens.Jwt;
+using Duo.Api.Helpers;
 using Duo.Api.Services;
 using Duo.Infrastructure;
 using Duo.Infrastructure.Identity;
@@ -23,7 +25,16 @@ builder.Services.AddInfrastructure(connectionString);
 
 // Identity
 
-builder.Services.AddDataProtection();
+var protection = builder.Services.AddDataProtection().SetApplicationName("DUO.Accounts.v1");
+var keyPath = builder.Configuration["DataProtection:KeyPath"];
+if (!string.IsNullOrWhiteSpace(keyPath))
+{
+    Directory.CreateDirectory(keyPath);
+    protection.PersistKeysToFileSystem(new DirectoryInfo(keyPath));
+}
+builder.Services.Configure<DataProtectionTokenProviderOptions>(o => o.TokenLifespan = TimeSpan.FromMinutes(30));
+builder.Services.AddHttpClient<AccountEmail>(client => client.Timeout = TimeSpan.FromSeconds(12))
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 
 builder.Services.AddIdentityCore<ApplicationUser>()
     .AddSignInManager();
@@ -58,6 +69,26 @@ builder.Services
         options.MapInboundClaims = false;
         options.IncludeErrorDetails = false;
         options.SaveToken = false;
+        options.Events = new JwtBearerEvents
+        {
+            OnTokenValidated = async context =>
+            {
+                var principal = context.Principal;
+                var subject = principal?.FindFirst(JwtRegisteredClaimNames.Sub)?.Value;
+                var version = principal?.FindFirst(AccountSession.ClaimType)?.Value;
+                if (!Guid.TryParse(subject, out var id) || string.IsNullOrEmpty(version))
+                {
+                    context.Fail("Invalid session.");
+                    return;
+                }
+                var db = context.HttpContext.RequestServices.GetRequiredService<DuoDbContext>();
+                var account = await db.Users.AsNoTracking().Where(u => u.DomainUserId == id && u.DomainUser.IsActive)
+                    .Select(u => new { u.SecurityStamp, u.EmailConfirmed }).SingleOrDefaultAsync(context.HttpContext.RequestAborted);
+                if (account == null || !AccountSession.Matches(account.SecurityStamp, version) ||
+                    (builder.Configuration.GetValue<bool>("Duo:RequireVerifiedEmail") && !account.EmailConfirmed))
+                    context.Fail("Invalid session.");
+            }
+        };
 
         options.TokenValidationParameters =
             new TokenValidationParameters
@@ -83,6 +114,7 @@ builder.Services
     });
 
 builder.Services.AddScoped<JwtTokenService>();
+builder.Services.AddSingleton<AccountMailThrottle>();
 
 builder.Services.AddAuthorization();
 
@@ -95,6 +127,9 @@ builder.Services.AddOpenApi();
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = 429;
+    options.AddPolicy("email", context => RateLimitPartition.GetFixedWindowLimiter(
+        context.Connection.RemoteIpAddress?.ToString() ?? "unknown", _ => new FixedWindowRateLimiterOptions
+        { PermitLimit = 5, Window = TimeSpan.FromMinutes(1), QueueLimit = 0, AutoReplenishment = true }));
 
     options.AddPolicy("auth", context =>
         RateLimitPartition.GetFixedWindowLimiter(
