@@ -578,10 +578,24 @@
               @if (loan.isLender) {
                 <button class="secondary" [disabled]="loading() || needsRefresh()" (click)="loanAction(loan, 'cancel')">Cancelar</button>
               } @else {
-                <button class="primary" [disabled]="loading() || needsRefresh()" (click)="loanAction(loan, 'confirm')">Confirmar dívida</button>
+                <button class="primary" [disabled]="loading() || needsRefresh()" (click)="startConfirmLoan(loan)">Confirmar dívida</button>
                 <button class="secondary" [disabled]="loading() || needsRefresh()" (click)="loanAction(loan, 'reject')">Rejeitar</button>
               }
             </div>
+          }
+          @if (confirmingLoanId === loan.id && !loan.isLender && loan.status === 'PendingConfirmation') {
+            <form class="editor-item" #confirmForm="ngForm" (ngSubmit)="confirmLoan(loan)">
+              <h4>Confirmar dívida</h4>
+              <p class="hint">Só registre entrada se todo o valor foi realmente recebido nesta carteira. Se o parceiro pagou uma compra diretamente ou você recebeu por meios diferentes, confirme apenas a dívida e registre os itens de caixa individualmente depois.</p>
+              <label [for]="'confirmWallet' + loan.id">Onde recebeu o dinheiro?</label>
+              <select [id]="'confirmWallet' + loan.id" name="confirmWallet" [(ngModel)]="confirmWalletId" required>
+                <option value="">Escolha uma opção</option>
+                <option value="none">Somente confirmar dívida</option>
+                @for (wallet of data.wallets; track wallet.id) { <option [value]="wallet.id">{{ wallet.name }}</option> }
+              </select>
+              <button class="primary" [disabled]="confirmForm.invalid || loading() || needsRefresh()">Confirmar</button>
+              <button type="button" class="secondary" [disabled]="loading()" (click)="confirmingLoanId = ''">Voltar</button>
+            </form>
           }
           <details class="loan-items">
             <summary>Ver itens e histórico</summary>
