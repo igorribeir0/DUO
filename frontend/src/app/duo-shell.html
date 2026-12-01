@@ -732,9 +732,102 @@
 
     }
 
+    @if (tab === 'admin' && adminAvailable()) {
+      <section class="admin-area section" aria-label="Painel administrativo privado">
+        <div class="admin-heading">
+          <div><small>ÁREA RESTRITA · AMBIENTE LOCAL</small><h1>duo. admin</h1></div>
+          <button class="secondary" (click)="selectTab('account')">Voltar</button>
+        </div>
+        @if (!adminUnlocked()) {
+          <div class="admin-panel">
+            <h2>Confirme sua identidade</h2>
+            <p>Use sua senha e o código de seis dígitos do autenticador. A sessão administrativa dura cinco minutos.</p>
+            <form #unlockForm="ngForm" (ngSubmit)="unlockAdmin()">
+              <label for="adminPassword">Senha atual</label>
+              <input id="adminPassword" name="adminPassword" type="password" [(ngModel)]="adminPassword" autocomplete="current-password" maxlength="128" required>
+              <label for="adminCode">Código do autenticador</label>
+              <input id="adminCode" name="adminCode" type="text" [(ngModel)]="adminCode" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required>
+              <button class="primary" [disabled]="adminBusy() || unlockForm.invalid">Desbloquear painel</button>
+            </form>
+          </div>
+        } @else {
+          <div class="admin-panel">
+            <div class="admin-heading"><strong>Sessão administrativa ativa</strong><button class="secondary" (click)="closeAdmin()">Bloquear</button></div>
+            <label for="adminReason">Motivo do atendimento ou consulta</label>
+            <input id="adminReason" name="adminReason" [(ngModel)]="adminReason" maxlength="250" placeholder="Ex.: diagnóstico do chamado 001">
+            <p class="hint">Todas as consultas e envios de recuperação são auditados. Não informe senhas, códigos de acesso nem dados sensíveis no motivo.</p>
+            <button class="secondary" [disabled]="adminBusy() || adminReason.trim().length < 8" (click)="loadAdminOverview()">Consultar visão geral</button>
+            @if (adminOverview(); as stats) {
+              <div class="admin-stats">
+                <div><small>Contas cadastradas</small><strong>{{ stats.accounts }}</strong></div>
+                <div><small>Contas ativas</small><strong>{{ stats.activeAccounts }}</strong></div>
+                <div><small>E-mails confirmados</small><strong>{{ stats.confirmedAccounts }}</strong></div>
+                <div><small>Novas contas hoje</small><strong>{{ stats.newToday }}</strong></div>
+                <div><small>Casais ativos</small><strong>{{ stats.linkedCouples }}</strong></div>
+                <div><small>Carteiras</small><strong>{{ stats.wallets }}</strong></div>
+                <div><small>Movimentações confirmadas</small><strong>{{ stats.transactions }}</strong></div>
+                <div><small>Empréstimos</small><strong>{{ stats.loans }}</strong></div>
+              </div>
+              <p>Serviço de e-mail: {{ stats.emailConfigured ? 'Configurado' : 'Indisponível' }}</p>
+            }
+          </div>
+          <div class="admin-panel">
+            <h2>Pesquisar usuários</h2>
+            <form (ngSubmit)="searchAdminUsers()">
+              <label for="adminQuery">Nome ou e-mail</label>
+              <input id="adminQuery" name="adminQuery" [(ngModel)]="adminQuery" maxlength="150" placeholder="Deixe vazio para listar">
+              <button class="primary" [disabled]="adminBusy() || adminReason.trim().length < 8">Pesquisar</button>
+            </form>
+            @if (adminResults(); as result) {
+              <p>{{ result.total }} contas encontradas · página {{ result.page }}</p>
+              @for (person of result.users; track person.userId) {
+                <div class="admin-user">
+                  <div><strong>{{ person.name }}</strong><small>{{ person.email }}</small><small>{{ person.active ? 'Ativa' : 'Inativa' }} · {{ person.emailConfirmed ? 'E-mail confirmado' : 'E-mail não confirmado' }}</small></div>
+                  <button class="secondary" [disabled]="adminBusy()" (click)="viewAdminUser(person.userId)">Detalhes</button>
+                </div>
+              } @empty { <p>Nenhuma conta encontrada.</p> }
+              <div class="admin-pages">
+                <button class="secondary" [disabled]="adminBusy() || result.page <= 1" (click)="searchAdminUsers(result.page - 1)">Anterior</button>
+                <button class="secondary" [disabled]="adminBusy() || result.page * result.pageSize >= result.total" (click)="searchAdminUsers(result.page + 1)">Próxima</button>
+              </div>
+            }
+          </div>
+          @if (adminDetails(); as detail) {
+            <div class="admin-panel">
+              <h2>{{ detail.account.name }}</h2>
+              <p>{{ detail.account.email }}</p>
+              <dl class="admin-info">
+                <dt>ID da conta</dt><dd>{{ detail.account.userId }}</dd>
+                <dt>Cadastro</dt><dd>{{ detail.account.createdAt | date:'short' }}</dd>
+                <dt>Perfil atualizado</dt><dd>{{ detail.account.updatedAt ? (detail.account.updatedAt | date:'short') : 'Sem alteração' }}</dd>
+                <dt>E-mail confirmado</dt><dd>{{ detail.account.emailConfirmed ? 'Sim' : 'Não' }}</dd>
+                <dt>Conta ativa</dt><dd>{{ detail.account.active ? 'Sim' : 'Não' }}</dd>
+                <dt>Tentativas de acesso falhas</dt><dd>{{ detail.account.accessFailedCount }}</dd>
+                <dt>Bloqueio até</dt><dd>{{ detail.account.lockoutEnd ? (detail.account.lockoutEnd | date:'short') : 'Sem bloqueio registrado' }}</dd>
+                <dt>2FA da conta</dt><dd>{{ detail.account.twoFactorEnabled ? 'Ativo' : 'Inativo' }}</dd>
+                <dt>Carteiras / movimentações</dt><dd>{{ detail.wallets }} / {{ detail.transactions }}</dd>
+                <dt>Categorias próprias / empréstimos</dt><dd>{{ detail.categories }} / {{ detail.loans }}</dd>
+                <dt>Casal ativo</dt><dd>{{ detail.linked ? 'Sim' : 'Não' }}</dd>
+              </dl>
+              <p class="hint">O suporte não tem acesso à senha, hash, token ou código do cliente. A recuperação envia um link somente ao endereço cadastrado.</p>
+              <button class="primary" [disabled]="adminBusy() || !detail.account.active || detail.account.twoFactorEnabled || adminReason.trim().length < 8" (click)="sendAdminRecovery(detail.account.userId)">Enviar recuperação de senha</button>
+              <button class="secondary" (click)="adminDetails.set(null)">Fechar detalhes</button>
+            </div>
+          }
+          @if (adminBusy()) { <p role="status">Processando consulta administrativa...</p> }
+        }
+      </section>
+    }
+
     @if (tab === 'account') {
       <section class="section">
         <h1 class="page-title">Minha conta</h1>
+        @if (adminAvailable()) {
+          <div class="admin-entry">
+            <div><strong>DUO Admin</strong><small>Área privada do proprietário · autenticação adicional</small></div>
+            <button class="secondary" [disabled]="loading()" (click)="openAdmin()">Acessar</button>
+          </div>
+        }
         <div class="editor">
           <h3>Perfil</h3>
           <form #profileForm="ngForm" (ngSubmit)="saveProfile()">
