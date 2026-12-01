@@ -57,7 +57,8 @@ public class Loan : BaseEntity
         Guid borrowerUserId,
         string description,
         DateTime? dueDate = null,
-        string? notes = null)
+        string? notes = null,
+        Guid? id = null)
     {
         if (lenderUserId == borrowerUserId)
             throw new ArgumentException(
@@ -67,6 +68,7 @@ public class Loan : BaseEntity
             throw new ArgumentException(
                 "Informe a descricao do emprestimo.");
 
+        if (id.HasValue) Id = id.Value;
         CoupleId = coupleId;
         LenderUserId = lenderUserId;
         BorrowerUserId = borrowerUserId;
