@@ -160,6 +160,7 @@ export class DuoShell {
   currentPassword = '';
   newPassword = '';
   confirmNewPassword = '';
+  exportPassword = '';
   tab: 'home' | 'finance' | 'couple' | 'loans' | 'account' = 'home';
   financeView: 'statement' | 'wallets' | 'categories' = 'statement';
   loanView: 'active' | 'pending' | 'history' = 'active';
@@ -340,6 +341,42 @@ export class DuoShell {
     }
   }
 
+  async exportMyData(): Promise<void> {
+    if (this.loading() || !this.exportPassword) return;
+    if (!window.confirm('O arquivo contém dados financeiros privados. Deseja baixar uma cópia para este dispositivo?')) return;
+    this.loading.set(true);
+    this.error.set('');
+    this.notice.set('');
+    const session = this.session;
+    try {
+      const archive = await firstValueFrom(this.http.post('/api/account/export', { password: this.exportPassword },
+        { ...this.authHeaders(), responseType: 'blob' }));
+      if (session !== this.session) return;
+      const url = URL.createObjectURL(archive);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = 'duo-meus-dados-' + new Date().toISOString().slice(0, 10) + '.json';
+      document.body.appendChild(anchor);
+      try { anchor.click(); }
+      finally {
+        anchor.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+      this.notice.set('Arquivo preparado. Confira os downloads e guarde-o em local seguro.');
+    } catch (error: unknown) {
+      if (session !== this.session) return;
+      if (error instanceof HttpErrorResponse && error.error instanceof Blob && error.status !== 401) {
+        try {
+          const body = JSON.parse(await error.error.text()) as { message?: string };
+          this.error.set(body.message || this.message(error));
+        } catch { this.error.set(this.message(error)); }
+      } else { this.handleFailure(error); }
+    } finally {
+      this.exportPassword = '';
+      this.loading.set(false);
+    }
+  }
+
   private authHeaders() {
     return { headers: new HttpHeaders({ Authorization: 'Bearer ' + this.accessToken }) };
   }
@@ -515,6 +552,7 @@ export class DuoShell {
     this.currentPassword = '';
     this.newPassword = '';
     this.confirmNewPassword = '';
+    this.exportPassword = '';
     this.userName.set('');
     this.dashboard.set(null);
     this.couple.set(null);
@@ -614,6 +652,7 @@ export class DuoShell {
     this.currentPassword = '';
     this.newPassword = '';
     this.confirmNewPassword = '';
+    this.exportPassword = '';
     if (tab === 'couple') void this.reload();
   }
 

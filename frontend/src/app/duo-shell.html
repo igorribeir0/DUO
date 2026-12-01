@@ -753,6 +753,15 @@
             <p class="hint">Ao alterar sua senha, as sessões anteriores deixam de ser válidas. Use ao menos 12 caracteres, maiúsculas, minúsculas, número e símbolo.</p>
             <button class="primary" [disabled]="loading() || passwordForm.invalid">Alterar senha</button>
           </form>
+          <h3>Meus dados e privacidade</h3>
+          <p>Baixe uma cópia dos dados da sua conta, carteiras, categorias utilizadas, movimentações e empréstimos aos quais você tem acesso.</p>
+          <p class="hint">Seu arquivo inclui registros arquivados e lançamentos estornados. Dados financeiros individuais do parceiro, senhas, códigos de convite e tokens de acesso não são incluídos. Os empréstimos compartilhados permanecem associados aos participantes originais.</p>
+          <form #exportForm="ngForm" (ngSubmit)="exportMyData()">
+            <label for="exportPassword">Confirme sua senha atual</label>
+            <input id="exportPassword" name="exportPassword" type="password" [(ngModel)]="exportPassword" autocomplete="current-password" maxlength="128" required>
+            <button class="secondary" [disabled]="loading() || exportForm.invalid">Baixar meus dados (JSON)</button>
+          </form>
+          <p class="hint">O arquivo não é protegido por senha. Guarde-o em local seguro. Esta opção não apaga sua conta nem substitui um backup do banco de dados.</p>
         </div>
         <button class="secondary" [disabled]="loading()" (click)="selectTab('home')">Voltar ao início</button>
       </section>
