@@ -186,7 +186,11 @@ public class TransactionsController : ControllerBase
                 x.Amount,
                 x.Type,
                 x.TransactionDate,
-                x.Notes
+                x.Notes,
+                x.TransferGroupId,
+                x.UpdatedAt,
+                canEdit = (x.Type == TransactionType.Income || x.Type == TransactionType.Expense) &&
+                    x.TransferGroupId == null && x.CoupleId == null && x.LoanId == null && !x.IsShared
             })
             .ToListAsync();
 
@@ -196,7 +200,13 @@ public class TransactionsController : ControllerBase
             page,
             pageSize,
             total,
-            transactions
+            transactions = transactions.Select(x => new
+            {
+                x.Id, x.WalletId, x.walletName, x.CategoryId, x.categoryName,
+                x.Description, x.Amount, x.Type, x.TransactionDate, x.Notes,
+                x.TransferGroupId, x.UpdatedAt, x.canEdit,
+                date = FinanceCalendar.FromUtc(x.TransactionDate)
+            })
         });
     }
 }
