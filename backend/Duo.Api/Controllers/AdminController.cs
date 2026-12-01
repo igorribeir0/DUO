@@ -45,8 +45,11 @@ public sealed class AdminController(DuoDbContext db, OwnerAdmin admin, SignInMan
         if (id == null) return Unauthorized();
         var account = await db.Users.SingleOrDefaultAsync(u => u.DomainUserId == id.Value && u.DomainUser.IsActive, ct);
         if (!await admin.AuditAsync(User, "unlock_attempt", id, "Autenticacao administrativa", ct)) return AuditUnavailable();
-        if (account == null || (await signIn.CheckPasswordSignInAsync(account, request.Password, true)).Succeeded == false)
+        if (account == null || !(await signIn.CheckPasswordSignInAsync(account, request.Password, true)).Succeeded)
+        {
+            await admin.AuditAsync(User, "unlock_denied", id, "Autenticacao administrativa", ct);
             return Unauthorized(new { message = "Autenticacao administrativa invalida." });
+        }
         var session = admin.Unlock(User, request.Code);
         if (session == null)
         {
@@ -111,6 +114,9 @@ public sealed class AdminController(DuoDbContext db, OwnerAdmin admin, SignInMan
                 userId = u.DomainUserId, name = u.DomainUser.Name, u.Email, u.EmailConfirmed,
                 active = u.DomainUser.IsActive, u.CreatedAt, u.LockoutEnd
             }).ToListAsync(ct);
+        if (!Allowed) return Unauthorized();
+        if (!await admin.AuditAsync(User, "search_results", null, request.Reason.Trim(), ct, rows.Select(row => row.userId).ToArray()))
+            return AuditUnavailable();
         if (!Allowed) return Unauthorized();
         return Ok(new { total, page = request.Page, pageSize = 25, users = rows });
     }
