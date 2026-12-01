@@ -23,17 +23,18 @@ public class LoanWalletController(DuoDbContext db) : ControllerBase
 
 
     private IQueryable<Duo.Domain.Entities.Loan> Allowed(Guid user) =>
-        db.Loans.Where(l => (l.LenderUserId == user || l.BorrowerUserId == user) &&
-            l.Couple.IsActive && l.Couple.LinkedAt != null &&
-            l.Couple.Members.Count(m => m.IsActive && m.User.IsActive) == 2 &&
-            l.Couple.Members.Any(m => m.UserId == user && m.IsActive && m.User.IsActive));
+        LoanAccess.ForParticipant(db, user);
 
     [HttpGet("wallet-postings")]
-    public async Task<IActionResult> List()
+    public async Task<IActionResult> List([FromQuery] string scope = "all")
     {
         var user = await CurrentUser.GetActiveUserIdAsync(User, db);
         if (user == null) return Unauthorized();
-        var loans = await Allowed(user.Value).AsNoTracking().OrderByDescending(l => l.LoanDate)
+        var query = Allowed(user.Value).AsNoTracking();
+        if (scope == "current") query = query.Where(l => l.Couple.IsActive);
+        else if (scope == "previous") query = query.Where(l => !l.Couple.IsActive);
+        else if (scope != "all") return BadRequest(new { message = "Filtro de vinculo invalido." });
+        var loans = await query.OrderByDescending(l => l.LoanDate)
             .ThenByDescending(l => l.Id).Take(100).Include(l => l.Items)
             .ThenInclude(i => i.Events).AsSplitQuery().ToListAsync();
         var entries = await db.Transactions.AsNoTracking()

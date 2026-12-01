@@ -18,6 +18,7 @@ public class AcceptCoupleInvitationRequest
 
 public class UpdateCouplePrivacyRequest
 {
+    public Guid CoupleId { get; set; }
     public bool ShareBalance { get; set; }
 
     public bool ShareIncome { get; set; }
