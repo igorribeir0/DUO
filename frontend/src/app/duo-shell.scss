@@ -441,3 +441,30 @@ button:focus-visible, select:focus-visible, textarea:focus-visible { outline: 3p
   .loan-card { padding: 18px; }
   .tabs { position: sticky; top: 0; z-index: 2; }
 }
+
+.shared-summary {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 16px 0;
+}
+.shared-person {
+  border-radius: 18px;
+  border: 1px solid #dfe8e2;
+  padding: 16px;
+  background: #f7f9f7;
+  min-width: 0;
+}
+.shared-person h4 { overflow-wrap: anywhere; }
+.shared-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 12px 0;
+  border-top: 1px solid #dfe8e2;
+}
+.shared-metric small { color: #526a5f; }
+.shared-metric strong { overflow-wrap: anywhere; }
+@media (max-width: 540px) {
+  .shared-summary { grid-template-columns: 1fr; }
+}
