@@ -77,6 +77,7 @@ public class DuoDbContext
             e.Property(x => x.Amount).HasPrecision(18, 2);
             e.HasIndex(x => new { x.CardId, x.BillMonth }).IsUnique().HasFilter("\"IsCancelled\" = FALSE");
             e.HasIndex(x => x.TransactionId).IsUnique();
+            e.HasIndex(x => new { x.CardId, x.RequestId }).IsUnique();
             e.HasOne(x => x.Card).WithMany().HasForeignKey(x => x.CardId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(x => x.Transaction).WithMany().HasForeignKey(x => x.TransactionId).OnDelete(DeleteBehavior.Restrict);
         });
