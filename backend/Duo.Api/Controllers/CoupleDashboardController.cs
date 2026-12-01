@@ -24,6 +24,7 @@ public class CoupleDashboardController : ControllerBase
     [HttpGet]
     public async Task<IActionResult> Get(
         [FromQuery] string? month = null,
+        [FromQuery] Guid? coupleId = null,
         CancellationToken cancellationToken = default)
     {
         if (!FinanceCalendar.TryGetMonth(month, out var start, out var end, out var reference))
@@ -39,6 +40,7 @@ public class CoupleDashboardController : ControllerBase
 
         var membership = await _context.CoupleMembers.AsNoTracking()
             .Where(x => x.UserId == userId.Value && x.IsActive &&
+                (!coupleId.HasValue || x.CoupleId == coupleId.Value) &&
                 x.Couple.IsActive && x.Couple.LinkedAt != null)
             .Select(x => new { x.CoupleId })
             .SingleOrDefaultAsync(cancellationToken);
