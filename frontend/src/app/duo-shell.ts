@@ -16,6 +16,21 @@ interface AuthResponse {
   expiresAt: string;
 }
 
+interface CardBill {
+  month: string;
+  dueDate: string;
+  amount: number;
+  isPaid: boolean;
+  paymentId: string | null;
+}
+interface CreditCard {
+  id: string; name: string; creditLimit: number; dueDay: number;
+  outstanding: number; available: number; bills: CardBill[];
+}
+interface CardPurchase {
+  id: string; description: string; amount: number; purchaseDate: string; isCancelled: boolean;
+  installments: { number: number; billMonth: string; amount: number; isPaid: boolean }[];
+}
 interface Wallet {
   id: string;
   name: string;
@@ -161,7 +176,17 @@ export class DuoShell {
   newPassword = '';
   confirmNewPassword = '';
   exportPassword = '';
-  tab: 'home' | 'finance' | 'couple' | 'loans' | 'account' = 'home';
+  tab: 'home' | 'finance' | 'couple' | 'loans' | 'account' | 'cards' = 'home';
+  readonly creditCards = signal<CreditCard[]>([]);
+  readonly cardPurchases = signal<CardPurchase[]>([]);
+  selectedCardId = '';
+  cardForm = { name: '', creditLimit: null as number | null, dueDay: 10 };
+  purchaseForm = { description: '', amount: null as number | null, installments: 1, purchaseDate: '', firstBillMonth: '' };
+  billWalletId = '';
+  private cardRequestId = '';
+  private purchaseRequestId = '';
+  private billRequestIds: Record<string, string> = {};
+  get selectedCard(): CreditCard | undefined { return this.creditCards().find(c => c.id === this.selectedCardId); }
   financeView: 'statement' | 'wallets' | 'categories' = 'statement';
   loanView: 'active' | 'pending' | 'history' = 'active';
   loanScope: 'all' | 'current' | 'previous' = 'all';
@@ -377,6 +402,106 @@ export class DuoShell {
     }
   }
 
+  private async refreshCards(session: number): Promise<void> {
+    const cards = await firstValueFrom(this.http.get<CreditCard[]>('/api/cards', this.authHeaders()));
+    if (session !== this.session) return;
+    this.creditCards.set(cards);
+    if (!cards.some(c => c.id === this.selectedCardId)) {
+      this.selectedCardId = cards[0]?.id ?? '';
+      this.resetCardPurchase();
+    }
+    this.cardPurchases.set([]);
+    if (this.selectedCardId) {
+      const id = this.selectedCardId;
+      const purchases = await firstValueFrom(this.http.get<CardPurchase[]>('/api/cards/' + id + '/purchases', this.authHeaders()));
+      if (session === this.session && id === this.selectedCardId) this.cardPurchases.set(purchases);
+    }
+  }
+
+  selectCard(id: string): void {
+    if (this.loading() || id === this.selectedCardId) return;
+    if (this.purchaseRequestId && !window.confirm('Confira o histórico antes de abandonar a tentativa de compra. Trocar de cartão?')) return;
+    this.selectedCardId = id;
+    this.resetCardPurchase();
+    this.cardPurchases.set([]);
+    this.billWalletId = '';
+    void this.reload();
+  }
+
+  private resetCardPurchase(): void {
+    this.purchaseRequestId = '';
+    this.purchaseForm = { description: '', amount: null, installments: 1, purchaseDate: '', firstBillMonth: '' };
+  }
+
+  createCreditCard(): void {
+    const f = this.cardForm;
+    if (!f.name.trim() || !this.validAmount(f.creditLimit) || !Number.isInteger(f.dueDay) || f.dueDay < 1 || f.dueDay > 31)
+      return this.invalid('Informe nome, limite e dia de vencimento válidos.');
+    if (this.loading() || this.needsRefresh()) return;
+    if (!globalThis.crypto?.randomUUID) return this.invalid('Use uma conexão segura.');
+    this.cardRequestId ||= globalThis.crypto.randomUUID();
+    void this.mutate(() => this.post<{ id: string }>('cards', { ...f, requestId: this.cardRequestId }),
+      'Cartão cadastrado.', data => {
+        this.selectedCardId = data.id;
+        this.cardRequestId = '';
+        this.cardForm = { name: '', creditLimit: null, dueDay: 10 };
+        this.resetCardPurchase();
+      });
+  }
+
+  createCardPurchase(): void {
+    const f = this.purchaseForm;
+    const id = this.selectedCardId;
+    if (!id || !f.description.trim() || !this.validAmount(f.amount) || !Number.isInteger(f.installments) ||
+        f.installments < 1 || f.installments > 36 || !f.purchaseDate || !/^\d{4}-\d{2}$/.test(f.firstBillMonth))
+      return this.invalid('Informe a compra, data, quantidade de parcelas e mês da primeira fatura.');
+    if (this.loading() || this.needsRefresh()) return;
+    if (!globalThis.crypto?.randomUUID) return this.invalid('Use uma conexão segura.');
+    this.purchaseRequestId ||= globalThis.crypto.randomUUID();
+    void this.mutate(() => this.post('cards/' + id + '/purchases', {
+      ...f, firstBillMonth: f.firstBillMonth + '-01', requestId: this.purchaseRequestId
+    }), 'Compra registrada. Sua carteira não foi movimentada.', () => this.resetCardPurchase());
+  }
+
+  clearCardRequest(): void {
+    if (!window.confirm('Confira os registros antes de iniciar uma nova tentativa. Uma operação anterior pode ter sido salva.')) return;
+    this.cardRequestId = '';
+    this.resetCardPurchase();
+    this.billRequestIds = {};
+    this.cardForm = { name: '', creditLimit: null, dueDay: 10 };
+  }
+
+  payCardBill(bill: CardBill): void {
+    const cardId = this.selectedCardId;
+    const month = bill.month.slice(0, 7);
+    if (!cardId || bill.isPaid || !this.billWalletId) return this.invalid('Selecione a carteira de pagamento.');
+    if (this.loading() || this.needsRefresh()) return;
+    if (!window.confirm('Confirme que a fatura inteira foi realmente paga hoje, e que esse valor ainda não foi registrado no DUO.')) return;
+    if (!globalThis.crypto?.randomUUID) return this.invalid('Use uma conexão segura.');
+    const key = cardId + ':' + month;
+    this.billRequestIds[key] ||= globalThis.crypto.randomUUID();
+    void this.mutate(() => this.post('cards/' + cardId + '/bills/' + month + '/pay',
+      { requestId: this.billRequestIds[key], walletId: this.billWalletId, expectedAmount: bill.amount }),
+      'Pagamento registrado. Limite liberado e saldo da carteira atualizado.', () => {
+        delete this.billRequestIds[key];
+        this.billWalletId = '';
+      });
+  }
+
+  cancelCardPurchase(purchase: CardPurchase): void {
+    if (purchase.isCancelled || purchase.installments.some(i => i.isPaid)) return;
+    if (!window.confirm('Cancelar o registro desta compra? Isso não solicita um estorno ao banco.')) return;
+    void this.mutate(() => this.post('cards/' + this.selectedCardId + '/purchases/' + purchase.id + '/cancel'),
+      'Compra cancelada. Limite atualizado.');
+  }
+
+  cancelCardPayment(bill: CardBill): void {
+    if (!bill.paymentId || !bill.isPaid) return;
+    if (!window.confirm('Estornar apenas o lançamento incorreto no DUO? Não use esta opção se a fatura foi realmente paga e o pagamento continua válido.')) return;
+    void this.mutate(() => this.post('cards/' + this.selectedCardId + '/payments/' + bill.paymentId + '/cancel'),
+      'Lançamento estornado. Fatura reaberta.');
+  }
+
   private authHeaders() {
     return { headers: new HttpHeaders({ Authorization: 'Bearer ' + this.accessToken }) };
   }
@@ -418,6 +543,8 @@ export class DuoShell {
     this.statementMonth = statement.month;
     this.privacy = { ...(couple.privacy ?? { shareBalance: false, shareIncome: false, shareExpenses: false }) };
     if (couple.status !== 'PendingInvitation') this.invitation.set(null);
+    if (this.tab === 'cards') await this.refreshCards(session);
+    if (session !== this.session) return;
     this.needsRefresh.set(false);
     if (this.tab === 'couple' && couple.isLinked) {
       await this.refreshCoupleSummary(session, dashboard.month);
@@ -555,6 +682,14 @@ export class DuoShell {
     this.exportPassword = '';
     this.userName.set('');
     this.dashboard.set(null);
+    this.creditCards.set([]);
+    this.cardPurchases.set([]);
+    this.selectedCardId = '';
+    this.cardForm = { name: '', creditLimit: null, dueDay: 10 };
+    this.cardRequestId = '';
+    this.billRequestIds = {};
+    this.billWalletId = '';
+    this.resetCardPurchase();
     this.couple.set(null);
     this.clearCoupleSummary();
     this.loans.set([]);
@@ -653,7 +788,7 @@ export class DuoShell {
     this.newPassword = '';
     this.confirmNewPassword = '';
     this.exportPassword = '';
-    if (tab === 'couple') void this.reload();
+    if (tab === 'couple' || tab === 'cards') void this.reload();
   }
 
   openPanel(panel: typeof this.panel, type = 2): void {
@@ -1094,7 +1229,7 @@ export class DuoShell {
 
   transactionSign(type: number): string {
     if ([1, 5, 7, 9, 11].includes(type)) return '+';
-    if ([2, 4, 6, 8, 10].includes(type)) return '-';
+    if ([2, 4, 6, 8, 10, 12].includes(type)) return '-';
     return '';
   }
 }
