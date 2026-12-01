@@ -66,7 +66,17 @@ interface Dashboard {
   expensesByCategory: { categoryId: string | null; name: string; amount: number; percentage: number }[];
 }
 
+interface PhotoBundle {
+  enabled: boolean;
+  profile?: string | null;
+  cover?: string | null;
+  partner?: string | null;
+  coupleId?: string | null;
+  partnerId?: string | null;
+}
+
 interface Couple {
+  linkedAt?: string | null;
   coupleId?: string;
   hasCouple: boolean;
   isLinked?: boolean;
@@ -157,6 +167,10 @@ export class DuoShell {
   private actionToken = '';
   repeatPassword = '';
   profileName = '';
+  readonly photos = signal<PhotoBundle | null>(null);
+  photoBusy = signal(false);
+  photoDraft: { kind: 'profile' | 'couple'; blob: Blob; preview: string; coupleId?: string } | null = null;
+  private photoTimer: ReturnType<typeof setTimeout> | undefined;
   currentPassword = '';
   newPassword = '';
   confirmNewPassword = '';
@@ -377,12 +391,145 @@ export class DuoShell {
     }
   }
 
+  private photoSrc(value?: string | null): string | null {
+    return value ? 'data:image/jpeg;base64,' + value : null;
+  }
+
+  get avatarSrc(): string | null { return this.photoSrc(this.photos()?.profile); }
+  get coverSrc(): string | null {
+    const photos = this.photos();
+    return this.couple()?.isLinked && photos?.coupleId === this.couple()?.coupleId
+      ? this.photoSrc(photos?.cover) : null;
+  }
+  memberAvatar(member: { userId: string; isMe: boolean }): string | null {
+    if (member.isMe) return this.avatarSrc;
+    const photos = this.photos();
+    return this.couple()?.isLinked && photos?.coupleId === this.couple()?.coupleId &&
+      photos?.partnerId === member.userId ? this.photoSrc(photos?.partner) : null;
+  }
+
+  initials(name: string): string {
+    return name.trim().split(/\s+/).filter(Boolean).slice(0, 2).map(s => s.charAt(0).toUpperCase()).join('') || 'D';
+  }
+
+  get linkedDays(): number | null {
+    const date = this.couple()?.linkedAt;
+    if (!date) return null;
+    const ms = Date.parse(date);
+    return Number.isFinite(ms) ? Math.max(0, Math.floor((Date.now() - ms) / 86400000)) : null;
+  }
+
+  private clearSharedPhotos(): void {
+    clearTimeout(this.photoTimer);
+    const bundle = this.photos();
+    if (bundle) this.photos.set({ enabled: bundle.enabled, profile: bundle.profile });
+  }
+
+  private async refreshPhotos(session: number): Promise<void> {
+    this.clearSharedPhotos();
+    try {
+      const result = await firstValueFrom(this.http.get<PhotoBundle>('/api/photos/me', this.authHeaders()));
+      if (session !== this.session) return;
+      if (!this.couple()?.isLinked || result.coupleId !== this.couple()?.coupleId) {
+        this.photos.set({ enabled: result.enabled, profile: result.profile });
+      } else {
+        this.photos.set(result);
+        this.photoTimer = setTimeout(() => this.clearSharedPhotos(), 60000);
+      }
+    } catch (error: unknown) {
+      if (session !== this.session) return;
+      this.photos.set(null);
+      if (error instanceof HttpErrorResponse && error.status === 401) throw error;
+      // Personalization failure must never block access to finances.
+    }
+  }
+
+  discardPhoto(): void {
+    if (this.photoDraft) URL.revokeObjectURL(this.photoDraft.preview);
+    this.photoDraft = null;
+  }
+
+  async preparePhoto(event: Event, kind: 'profile' | 'couple'): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file || this.loading() || this.photoBusy()) return;
+    if (file.size > 12 * 1024 * 1024) return this.invalid('Selecione uma foto de até 12 MB.');
+    const coupleId = kind === 'couple' ? this.couple()?.coupleId : undefined;
+    if (kind === 'couple' && (!coupleId || !this.couple()?.isLinked)) return;
+    this.discardPhoto();
+    this.photoBusy.set(true);
+    this.error.set('');
+    const session = this.session;
+    const tab = this.tab;
+    const url = URL.createObjectURL(file);
+    try {
+      const image = new Image();
+      image.src = url;
+      await image.decode();
+      if (!image.naturalWidth || !image.naturalHeight || image.naturalWidth * image.naturalHeight > 40000000)
+        throw new Error('invalid dimensions');
+      const canvas = document.createElement('canvas');
+      const scale = Math.min(1, 960 / Math.max(image.naturalWidth, image.naturalHeight));
+      canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+      canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+      const ctx = canvas.getContext('2d');
+      if (!ctx) throw new Error('canvas unavailable');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+      let blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/jpeg', .82));
+      if (blob && blob.size > 512 * 1024)
+        blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/jpeg', .55));
+      if (!blob || blob.size > 512 * 1024 || blob.type !== 'image/jpeg') throw new Error('invalid image');
+      if (session !== this.session || this.tab !== tab || (kind === 'couple' && this.couple()?.coupleId !== coupleId)) return;
+      this.photoDraft = { kind, blob, preview: URL.createObjectURL(blob), coupleId };
+    } catch {
+      if (session === this.session) this.error.set('Não foi possível abrir a imagem. Tente uma foto JPG, PNG ou WebP.');
+    } finally {
+      URL.revokeObjectURL(url);
+      this.photoBusy.set(false);
+    }
+  }
+
+  savePhoto(): void {
+    const draft = this.photoDraft;
+    if (!draft || this.photoBusy() || this.loading() || this.needsRefresh()) return;
+    if (draft.kind === 'couple' && (!this.couple()?.isLinked || draft.coupleId !== this.couple()?.coupleId)) {
+      this.discardPhoto();
+      return this.invalid('O vínculo mudou. Atualize o espaço do casal.');
+    }
+    if (!window.confirm(draft.kind === 'couple' ? 'Salvar esta foto para os dois integrantes? Use somente imagens que ambos concordam em compartilhar.' : 'Salvar esta foto de perfil? Seu parceiro atual poderá vê-la.')) return;
+    const body = new FormData();
+    body.append('photo', draft.blob, 'photo.jpg');
+    const path = draft.kind === 'profile' ? '/api/photos/profile' : '/api/photos/couples/' + draft.coupleId;
+    void this.mutate(() => firstValueFrom(this.http.put(path, body, this.authHeaders())), 'Foto atualizada!', () => this.discardPhoto());
+  }
+
+  removePhoto(kind: 'profile' | 'couple'): void {
+    const id = this.couple()?.coupleId;
+    if (kind === 'couple' && !id) return;
+    if (!window.confirm('Remover a foto?')) return;
+    const path = kind === 'profile' ? '/api/photos/profile' : '/api/photos/couples/' + id;
+    void this.mutate(() => firstValueFrom(this.http.delete(path, this.authHeaders())), 'Foto removida.', () => this.discardPhoto());
+  }
+
+  async copyInvitation(): Promise<void> {
+    const token = this.invitation()?.token;
+    if (!token) return;
+    try {
+      await navigator.clipboard.writeText(token);
+      this.notice.set('Convite copiado. Compartilhe apenas com a pessoa escolhida.');
+    } catch { this.error.set('Copie o código manualmente pelo campo do convite.'); }
+  }
+
   private authHeaders() {
     return { headers: new HttpHeaders({ Authorization: 'Bearer ' + this.accessToken }) };
   }
 
   private async refresh(): Promise<void> {
     this.clearCoupleSummary();
+    this.clearSharedPhotos();
     const session = this.session;
     const options = this.authHeaders();
     const [dashboard, couple, loanData, categories, statement, allWallets, postings, previousLoans, previousPostings] = await Promise.all([
@@ -418,6 +565,8 @@ export class DuoShell {
     this.statementMonth = statement.month;
     this.privacy = { ...(couple.privacy ?? { shareBalance: false, shareIncome: false, shareExpenses: false }) };
     if (couple.status !== 'PendingInvitation') this.invitation.set(null);
+    await this.refreshPhotos(session);
+    if (session !== this.session) return;
     this.needsRefresh.set(false);
     if (this.tab === 'couple' && couple.isLinked) {
       await this.refreshCoupleSummary(session, dashboard.month);
@@ -549,6 +698,9 @@ export class DuoShell {
     this.actionToken = '';
     this.repeatPassword = '';
     this.profileName = '';
+    this.discardPhoto();
+    this.clearSharedPhotos();
+    this.photos.set(null);
     this.currentPassword = '';
     this.newPassword = '';
     this.confirmNewPassword = '';
@@ -640,6 +792,8 @@ export class DuoShell {
   selectTab(tab: typeof this.tab): void {
     if (this.loading()) return;
     this.clearCoupleSummary();
+    this.discardPhoto();
+    if (tab !== 'couple' && tab !== 'home') this.clearSharedPhotos();
     this.tab = tab;
     window.scrollTo({ top: 0, behavior: 'auto' });
     this.panel = '';
@@ -653,7 +807,7 @@ export class DuoShell {
     this.newPassword = '';
     this.confirmNewPassword = '';
     this.exportPassword = '';
-    if (tab === 'couple') void this.reload();
+    if (tab === 'couple' || tab === 'account' || tab === 'home') void this.reload();
   }
 
   openPanel(panel: typeof this.panel, type = 2): void {
