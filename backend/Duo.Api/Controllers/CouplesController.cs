@@ -403,6 +403,48 @@ public class CouplesController : ControllerBase
         });
     }
 
+    [HttpPost("{coupleId:guid}/end")]
+    public async Task<IActionResult> End(Guid coupleId)
+    {
+        var userId = await CurrentUser.GetActiveUserIdAsync(User, _context);
+        if (userId == null) return Unauthorized();
+
+        return await ExecuteAtomicAsync(async () =>
+        {
+            var couple = await _context.Couples.Include(c => c.Members)
+                .SingleOrDefaultAsync(c => c.Id == coupleId && c.LinkedAt != null &&
+                    c.Members.Any(m => m.UserId == userId.Value &&
+                        (m.IsActive || m.LeftAt != null)));
+            if (couple == null) return NotFound();
+            if (!couple.IsActive && couple.EndedAt.HasValue)
+                return Ok(new { message = "Vinculo ja encerrado." });
+            if (!couple.IsActive || !couple.Members.Any(m => m.UserId == userId.Value && m.IsActive))
+                return NotFound();
+
+            var now = DateTime.UtcNow;
+            foreach (var member in couple.Members)
+            {
+                member.IsActive = false;
+                member.LeftAt ??= now;
+                member.ShareBalance = false;
+                member.ShareIncome = false;
+                member.ShareExpenses = false;
+                member.SetUpdated();
+            }
+
+            var pending = await _context.CoupleInvitations.Where(i => i.CoupleId == coupleId &&
+                i.Status == InvitationStatus.Pending).ToListAsync();
+            foreach (var invitation in pending) invitation.Cancel();
+
+            couple.IsActive = false;
+            couple.EndedAt = now;
+            couple.SetUpdated();
+            await _context.SaveChangesAsync();
+
+            return Ok(new { message = "Vinculo encerrado. Historico e dividas preservados.", endedAt = now });
+        });
+    }
+
     private async Task<IActionResult> ExecuteAtomicAsync(
         Func<Task<IActionResult>> operation)
     {
