@@ -51,11 +51,14 @@ public sealed class AccountDataController(DuoDbContext db, SignInManager<Applica
             (c.UserId == null && transactionsQuery.Any(t => t.CategoryId == c.Id)));
         var membershipsQuery = db.CoupleMembers.AsNoTracking().Where(m => m.UserId == id);
         var loansQuery = LoanAccess.ForParticipant(db, id).AsNoTracking();
+        var goalsQuery = GoalAccess.ForParticipant(db, id).AsNoTracking();
         // The synchronous download is bounded; never silently truncate a user's archive.
         if (await walletsQuery.CountAsync(ct) > 1000 ||
             await categoriesQuery.CountAsync(ct) > 5000 ||
             await transactionsQuery.CountAsync(ct) > 20000 ||
             await membershipsQuery.CountAsync(ct) > 1000 ||
+            await goalsQuery.CountAsync(ct) > 1000 ||
+            await db.GoalContributions.CountAsync(e => goalsQuery.Any(g => g.Id == e.GoalId), ct) > 20000 ||
             await loansQuery.CountAsync(ct) > 1000 ||
             await db.LoanItems.CountAsync(i => loansQuery.Any(l => l.Id == i.LoanId), ct) > 10000 ||
             await db.LoanEvents.CountAsync(e => loansQuery.Any(l => l.Id == e.LoanId), ct) > 20000)
@@ -89,15 +92,25 @@ public sealed class AccountDataController(DuoDbContext db, SignInManager<Applica
                 e.EventDate, createdByMe = e.CreatedByUserId == id, e.CreatedAt, e.UpdatedAt })
             .ToListAsync(ct);
 
+        var goals = await goalsQuery.OrderBy(g => g.CreatedAt).ThenBy(g => g.Id)
+            .Select(g => new { g.Id, g.Title, g.Target, g.DueDate, g.CoupleId, g.Archived,
+                owner = g.OwnerUserId == id, shared = g.PartnerUserId != null, g.CreatedAt, g.UpdatedAt })
+            .ToListAsync(ct);
+        var contributions = await db.GoalContributions.AsNoTracking().Where(e => goalsQuery.Any(g => g.Id == e.GoalId))
+            .OrderBy(e => e.CreatedAt).ThenBy(e => e.Id)
+            .Select(e => new { e.Id, e.GoalId, e.Amount, e.Withdrawal, mine = e.UserId == id, e.CreatedAt })
+            .ToListAsync(ct);
+
         await snapshot.CommitAsync(ct);
         Response.Headers["Content-Disposition"] = "attachment; filename=duo-meus-dados.json";
         return Ok(new
         {
-            formatVersion = 1, exportedAt = DateTime.UtcNow,
+            formatVersion = 2, exportedAt = DateTime.UtcNow,
             profile = new { profile.DomainUserId, profile.Name, profile.Email, profile.EmailConfirmed,
                 profile.ProfileImageUrl, profile.CreatedAt, profile.UpdatedAt },
             wallets, categories, transactions, relationships, loans, loanItems = items, loanEvents = events,
-            scope = "Dados individuais e registros de emprestimos autorizados ao participante. Valores de terceiros compartilhados no painel nao sao incluidos."
+            goals, goalContributions = contributions,
+            scope = "Dados individuais e historicos de emprestimos e metas autorizados ao participante. Valores de terceiros compartilhados no painel nao sao incluidos."
         });
     }
 }
