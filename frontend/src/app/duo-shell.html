@@ -421,6 +421,15 @@
             <p class="hint">Seu parceiro poderá consultar apenas os totais que você autorizar. Carteiras, categorias e lançamentos individuais não são compartilhados. Ao desativar uma opção, o valor fica indisponível nas próximas consultas.</p>
             <button class="primary" [disabled]="loading() || needsRefresh()">Salvar privacidade</button>
           </form>
+          <div class="relationship-end">
+            <h3>Encerrar vínculo</h3>
+            <p class="hint">As duas contas voltarão ao modo individual. O compartilhamento será desligado e os empréstimos anteriores permanecerão acessíveis somente aos participantes originais.</p>
+            <button type="button" class="secondary expense" [disabled]="loading() || needsRefresh()" (click)="endCouple()">Encerrar vínculo do casal</button>
+          </div>
+        } @else if (couple()?.status === 'Unavailable') {
+          <h3>Vínculo indisponível</h3>
+          <p class="hint">Você pode encerrar este vínculo mesmo que o outro integrante não esteja disponível.</p>
+          <button type="button" class="secondary expense" [disabled]="loading() || needsRefresh()" (click)="endCouple()">Encerrar vínculo do casal</button>
         } @else if (couple()?.hasCouple) {
           <h3>{{ couple()?.status === 'InvitationExpired' ? 'Convite expirado' : 'Convite ou vínculo pendente' }}</h3>
           @if (invitation(); as invite) {
@@ -477,6 +486,12 @@
       </div>
       @if (!panel) {
         <p class="hint">Registre entradas e saídas reais na sua carteira a partir dos itens e das devoluções confirmadas. Perdoar dívida não movimenta dinheiro.</p>
+        <label for="loanScope">Relacionamento</label>
+        <select id="loanScope" name="loanScope" [ngModel]="loanScope" (ngModelChange)="selectLoanScope($event)" [disabled]="loading()">
+          <option value="all">Todos os meus empréstimos</option>
+          <option value="current">Vínculo atual</option>
+          <option value="previous">Vínculos anteriores</option>
+        </select>
         <nav class="subnav" aria-label="Status de empréstimos">
           <button [class.active]="loanView === 'active'" [attr.aria-current]="loanView === 'active' ? 'page' : null" [disabled]="loading()" (click)="selectLoanView('active')">Em aberto</button>
           <button [class.active]="loanView === 'pending'" [attr.aria-current]="loanView === 'pending' ? 'page' : null" [disabled]="loading()" (click)="selectLoanView('pending')">Pendentes @if (pendingLoanCount > 0) { <span class="count">{{ pendingLoanCount }}</span> }</button>
@@ -534,6 +549,11 @@
           </small>
 
           <h3>{{ loan.description }}</h3>
+          @if (loan.isFormerCouple) {
+            <p class="hint">Vínculo anterior: {{ loan.coupleName || 'Relacionamento encerrado' }} · encerrado em {{ loan.coupleEndedAt | date:'dd/MM/yyyy' }}</p>
+          } @else {
+            <p class="hint">Vínculo atual: {{ loan.coupleName || 'Casal' }}</p>
+          }
           <span class="status">
             {{ loanStatus(loan.status) }}
           </span>
