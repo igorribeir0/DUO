@@ -143,6 +143,8 @@ export class DuoShell {
   registerName = '';
   registering = false;
   tab: 'home' | 'finance' | 'couple' | 'loans' = 'home';
+  financeView: 'statement' | 'wallets' | 'categories' = 'statement';
+  loanView: 'active' | 'pending' | 'history' = 'active';
   panel: 'wallet' | 'category' | 'transaction' | 'transfer' | 'loan' | '' = '';
   walletForm = { name: '', type: 4, initialBalance: 0 as number | null, color: '#173f35' };
   categoryForm = { name: '', type: 2, icon: 'wallet', color: '#173f35' };
@@ -354,6 +356,8 @@ export class DuoShell {
     this.notice.set('');
     this.needsRefresh.set(false);
     this.tab = 'home';
+    this.financeView = 'statement';
+    this.loanView = 'active';
     this.panel = '';
     this.coupleName = '';
     this.inviteInput = '';
@@ -369,6 +373,35 @@ export class DuoShell {
     this.transactionForm = { walletId: '', categoryId: '', description: '', amount: null, type: 2, date: '', notes: '' };
     this.loanForm = { description: '', notes: '', dueDate: '', items: [{ description: '', amount: null }] };
     this.eventForm = null;
+  }
+
+  selectFinance(view: typeof this.financeView): void {
+    if (this.loading()) return;
+    this.selectTab('finance');
+    this.financeView = view;
+  }
+
+  selectLoanView(view: typeof this.loanView): void {
+    if (this.loading()) return;
+    this.loanView = view;
+    this.eventForm = null;
+  }
+
+  get visibleLoans(): Loan[] {
+    return this.loans().filter(loan => {
+      if (this.loanView === 'pending') return loan.status === 'PendingConfirmation';
+      if (this.loanView === 'history') return ['Settled', 'Rejected', 'Cancelled'].includes(loan.status);
+      return ['Open', 'PartiallySettled'].includes(loan.status);
+    });
+  }
+
+  get pendingLoanCount(): number {
+    return this.loans().filter(loan => !loan.isLender && loan.status === 'PendingConfirmation').length;
+  }
+
+  showLoans(view: typeof this.loanView = 'active'): void {
+    this.selectTab('loans');
+    this.selectLoanView(view);
   }
 
   selectTab(tab: typeof this.tab): void {
@@ -387,6 +420,10 @@ export class DuoShell {
     this.editingEntry = null;
     this.panel = panel;
     this.tab = panel === 'loan' ? 'loans' : 'finance';
+    this.financeView = panel === 'wallet' ? 'wallets' : panel === 'category' ? 'categories' : 'statement';
+    this.error.set('');
+    this.notice.set('');
+    window.scrollTo({ top: 0, behavior: 'auto' });
     if (panel === 'transaction') {
       this.transactionForm = { walletId: this.dashboard()?.wallets[0]?.id ?? '', categoryId: '', description: '', amount: null, type, date: '', notes: '' };
     }
@@ -400,6 +437,7 @@ export class DuoShell {
   closePanel(): void {
     this.panel = '';
     this.editingEntry = null;
+    window.scrollTo({ top: 0, behavior: 'auto' });
   }
 
   private validAmount(value: number | null, signed = false): value is number {
@@ -410,6 +448,7 @@ export class DuoShell {
   private invalid(message: string): void {
     this.error.set(message);
     this.notice.set('');
+    window.scrollTo({ top: 0, behavior: 'auto' });
   }
 
   async reload(): Promise<void> {
@@ -451,6 +490,7 @@ export class DuoShell {
   private handleFailure(error: unknown): void {
     if (error instanceof HttpErrorResponse && error.status === 401) this.logout();
     this.error.set(this.message(error));
+    window.scrollTo({ top: 0, behavior: 'auto' });
   }
 
   private async mutate<T>(request: () => Promise<T>, success: string, after?: (data: T) => void): Promise<void> {
@@ -625,7 +665,8 @@ export class DuoShell {
     if (!f.description.trim() || !f.items.length || f.items.some(i => !i.description.trim() || !this.validAmount(i.amount))) return this.invalid('Informe a descrição e valores positivos para todos os itens.');
     void this.mutate(() => this.post('loans', { ...f, dueDate: f.dueDate || null }), 'Empréstimo enviado para confirmação.', () => {
       this.loanForm = { description: '', notes: '', dueDate: '', items: [{ description: '', amount: null }] };
-      this.panel = '';
+      this.loanView = 'pending';
+      this.closePanel();
     });
   }
 
