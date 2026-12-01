@@ -124,7 +124,7 @@ public sealed class OwnerAdmin(IConfiguration config, IWebHostEnvironment env)
 
     // Local audit is append-only through this service, not tamper-resistant against host admins.
     // Fail closed: do not disclose data or perform support actions if an audit entry cannot be written.
-    public async Task<bool> AuditAsync(ClaimsPrincipal principal, string action, Guid? target, string reason, CancellationToken ct)
+    public async Task<bool> AuditAsync(ClaimsPrincipal principal, string action, Guid? target, string reason, CancellationToken ct, IReadOnlyCollection<Guid>? disclosed = null)
     {
         if (!IsOwner(principal)) return false;
         await auditGate.WaitAsync(ct);
@@ -133,7 +133,7 @@ public sealed class OwnerAdmin(IConfiguration config, IWebHostEnvironment env)
             Directory.CreateDirectory(Path.GetDirectoryName(auditPath)!);
             if (File.Exists(auditPath) && new FileInfo(auditPath).Length >= 10 * 1024 * 1024) return false;
             var entry = JsonSerializer.Serialize(new { at = DateTimeOffset.UtcNow,
-                actor = principal.FindFirstValue(JwtRegisteredClaimNames.Sub), action, target, reason });
+                actor = principal.FindFirstValue(JwtRegisteredClaimNames.Sub), action, target, reason, disclosed });
             await File.AppendAllTextAsync(auditPath, entry + Environment.NewLine, Encoding.UTF8, ct);
             return true;
         }
