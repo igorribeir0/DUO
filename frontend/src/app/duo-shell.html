@@ -4,9 +4,12 @@
 
     <header class="topbar">
       <div class="brand brand-lockup"><img src="duo-mark.svg" alt="" width="38" height="38"><span class="wordmark">duo<i>.</i></span></div>
-      <button class="secondary" [disabled]="loading()" (click)="logout()">
-        Sair
-      </button>
+      <div class="header-actions">
+        <button class="text-action" [disabled]="loading()" (click)="reload()" aria-label="Atualizar dados" title="Atualizar dados">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 0-14-5L3 9m0-6v6h6M4 13a8 8 0 0 0 14 5l3-3m0 6v-6h-6"/></svg>
+        </button>
+        <button class="secondary" [disabled]="loading()" (click)="logout()">Sair</button>
+      </div>
     </header>
 
     <nav class="tabs" aria-label="Navegação principal">
@@ -18,14 +21,13 @@
 
     @if (notice()) { <p class="notice" role="status">{{ notice() }}</p> }
     @if (error()) { <p class="error feedback" role="alert">{{ error() }}</p> }
-    <div class="toolbar">
-      <button class="secondary" [disabled]="loading()" (click)="reload()">{{ loading() ? 'Aguarde...' : 'Atualizar dados' }}</button>
-    </div>
+
     @if (needsRefresh()) {
       <p class="error">Atualize os dados e confira o histórico antes de realizar outra operação.</p>
     }
 
     @if (tab === 'home' || tab === 'finance') {
+    @if (tab === 'home') {
     <section class="greeting">
       <small>MINHA VIDA FINANCEIRA</small>
       <h1>Olá, {{ firstName }}!</h1>
@@ -49,20 +51,33 @@
         </div>
       </div>
     </section>
+    }
 
+    @if (tab === 'finance' && !panel) {
+      <section class="page-heading">
+        <h1>Finanças</h1>
+        <p>Organize seu dinheiro e acompanhe suas movimentações.</p>
+      </section>
+      <nav class="subnav" aria-label="Organizar finanças">
+        <button [class.active]="financeView === 'statement'" [attr.aria-current]="financeView === 'statement' ? 'page' : null" [disabled]="loading()" (click)="selectFinance('statement')">Extrato</button>
+        <button [class.active]="financeView === 'wallets'" [attr.aria-current]="financeView === 'wallets' ? 'page' : null" [disabled]="loading()" (click)="selectFinance('wallets')">Carteiras</button>
+        <button [class.active]="financeView === 'categories'" [attr.aria-current]="financeView === 'categories' ? 'page' : null" [disabled]="loading()" (click)="selectFinance('categories')">Categorias</button>
+      </nav>
+    }
+
+    @if (tab === 'home' || (tab === 'finance' && !panel && financeView === 'statement')) {
     <div class="quick-actions main-actions">
       <button class="secondary" [disabled]="loading() || needsRefresh()" (click)="openPanel('transaction', 1)"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 7 7 17m0-10v10h10"/></svg><span>Receita</span></button>
       <button class="secondary" [disabled]="loading() || needsRefresh()" (click)="openPanel('transaction', 2)"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m7 17 10-10M7 7h10v10"/></svg><span>Despesa</span></button>
-      <button class="secondary" [disabled]="loading() || needsRefresh()" (click)="openPanel('wallet')"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 10h18m-5 5h2"/></svg><span>Carteira</span></button>
-      <button class="secondary" [disabled]="loading() || needsRefresh()" (click)="openPanel('category')"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg><span>Categoria</span></button>
       <button class="secondary" [disabled]="loading() || needsRefresh()" (click)="openPanel('transfer')"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h16m-4-4 4 4-4 4M21 16H5m4-4-4 4 4 4"/></svg><span>Transferir</span></button>
     </div>
+    }
 
     @if (tab === 'finance' && panel) {
-      <section class="editor">
+      <section class="editor focused-editor">
         <div class="item-heading">
           <h3>{{ panel === 'wallet' ? 'Nova carteira' : panel === 'category' ? 'Nova categoria' : panel === 'transfer' ? 'Transferir entre carteiras' : editingEntry ? 'Editar movimentação' : transactionForm.type === 1 ? 'Nova receita' : 'Nova despesa' }}</h3>
-          <button class="secondary" [disabled]="loading()" (click)="closePanel()">Fechar</button>
+          <button class="secondary" [disabled]="loading()" (click)="closePanel()">Voltar</button>
         </div>
         @if (panel === 'wallet') {
           <form #wf="ngForm" (ngSubmit)="createWallet()">
@@ -133,7 +148,9 @@
             <p>Crie uma carteira antes de registrar movimentações.</p>
             <button class="secondary" (click)="openPanel('wallet')">Criar carteira</button>
           } @else {
-            <form #tf="ngForm" (ngSubmit)="createTransaction()">
+            <form #tf="ngForm" (ngSubmit)="createTransaction()" class="transaction-form">
+              <label for="transactionAmount">Valor (R$)</label>
+              <input id="transactionAmount" class="amount-input" name="transactionAmount" type="number" inputmode="decimal" min="0.01" step="0.01" [(ngModel)]="transactionForm.amount" placeholder="0,00" required>
               <label for="transactionWallet">Carteira</label>
               <select id="transactionWallet" name="transactionWallet" [(ngModel)]="transactionForm.walletId" required>
                 <option value="">Selecione</option>
@@ -156,12 +173,13 @@
               </select>
               <label for="transactionDescription">Descrição</label>
               <input id="transactionDescription" name="transactionDescription" [(ngModel)]="transactionForm.description" required maxlength="250">
-              <label for="transactionAmount">Valor (R$)</label>
-              <input id="transactionAmount" name="transactionAmount" type="number" min="0.01" step="0.01" [(ngModel)]="transactionForm.amount" required>
               <label for="transactionDate">{{ editingEntry ? 'Data (em branco: manter original)' : 'Data (em branco: hoje)' }}</label>
               <input id="transactionDate" name="transactionDate" type="date" [(ngModel)]="transactionForm.date">
-              <label for="transactionNotes">Observações</label>
-              <textarea id="transactionNotes" name="transactionNotes" [(ngModel)]="transactionForm.notes" maxlength="1000"></textarea>
+              <details class="optional-fields" [open]="!!transactionForm.notes">
+                <summary>Observações (opcional)</summary>
+                <label for="transactionNotes">Detalhes da movimentação</label>
+                <textarea id="transactionNotes" name="transactionNotes" [(ngModel)]="transactionForm.notes" maxlength="1000"></textarea>
+              </details>
               <button class="primary" [disabled]="tf.invalid || loading() || needsRefresh()">{{ editingEntry ? 'Salvar alterações' : 'Registrar movimentação' }}</button>
             </form>
           }
@@ -188,10 +206,17 @@
       </section>
     }
 
+    @if (tab === 'home' || (tab === 'finance' && !panel && financeView === 'wallets')) {
     <section class="section">
-      <div class="section-heading"><h3>Minhas carteiras</h3><button class="text-action" [disabled]="loading() || needsRefresh()" (click)="openPanel('wallet')">+ Nova</button></div>
+      <div class="section-heading"><h3>Minhas carteiras</h3>
+        @if (tab === 'home' && data.wallets.length) {
+          <button class="text-action" [disabled]="loading()" (click)="selectFinance('wallets')">Ver todas →</button>
+        } @else {
+          <button class="text-action" [disabled]="loading() || needsRefresh()" (click)="openPanel('wallet')">+ Nova carteira</button>
+        }
+      </div>
 
-      @for (wallet of data.wallets; track wallet.id) {
+      @for (wallet of (tab === 'home' ? data.wallets.slice(0, 3) : data.wallets); track wallet.id) {
         <article class="item">
           <span
             class="wallet-icon"
@@ -207,15 +232,17 @@
           <strong>{{ wallet.balance | currency:'BRL' }}</strong>
         </article>
       } @empty {
-        <p class="empty">Nenhuma carteira cadastrada.</p>
+        <p class="empty">Cadastre sua primeira carteira para começar a organizar seu dinheiro.</p>
       }
     </section>
+    }
 
+    @if (tab === 'home') {
     <section class="section">
-      <h3>Movimentações recentes</h3>
+      <div class="section-heading"><h3>Últimas movimentações</h3><button class="text-action" [disabled]="loading()" (click)="selectFinance('statement')">Ver extrato →</button></div>
 
       @for (
-        transaction of data.recentTransactions;
+        transaction of data.recentTransactions.slice(0, 4);
         track transaction.id
       ) {
         <article class="item">
@@ -243,9 +270,10 @@
         <p class="empty">Nenhuma movimentação encontrada.</p>
       }
     </section>
+    }
 
-    @if (tab === 'finance') {
-      <section class="section editor">
+    @if (tab === 'finance' && !panel && financeView === 'statement') {
+      <section class="section editor statement-editor">
         <h3>Extrato mensal</h3>
         <form (ngSubmit)="loadStatement()">
           <label for="statementMonth">Mês de referência</label>
@@ -283,8 +311,10 @@
           <p class="hint">Página {{ report.page }}</p>
         }
       </section>
+    }
+    @if (tab === 'finance' && !panel && financeView === 'categories') {
       <section class="section">
-        <h3>Minhas categorias</h3>
+        <div class="section-heading"><h3>Minhas categorias</h3><button class="text-action" [disabled]="loading() || needsRefresh()" (click)="openPanel('category')">+ Nova categoria</button></div>
         @for (category of categories(); track category.id) {
           <article class="item"><strong class="item-content">{{ category.name }}</strong><small>{{ category.type === 1 ? 'Receita' : 'Despesa' }}</small></article>
         } @empty { <p class="empty">Nenhuma categoria disponível.</p> }
@@ -309,6 +339,9 @@
               ? 'Aguardando aceitação do convite.'
               : 'Nenhum relacionamento vinculado.' }}
           </p>
+        }
+        @if (tab === 'home') {
+          <button class="secondary" [disabled]="loading()" (click)="selectTab('couple')">{{ couple()?.isLinked ? 'Ver nosso espaço →' : 'Configurar modo casal →' }}</button>
         }
       </article>
     </section>
@@ -383,14 +416,41 @@
     }
     }
 
-    @if (tab === 'home' || tab === 'loans') {
+    @if (tab === 'home') {
+      <section class="section">
+        <div class="section-heading"><h3>Empréstimos</h3><button class="text-action" [disabled]="loading()" (click)="showLoans()">Ver empréstimos →</button></div>
+        <article class="item loan-shortcut">
+          <div class="item-content">
+            <strong>Controle de dívidas a dois</strong>
+            @if (pendingLoanCount > 0) {
+              <small>{{ pendingLoanCount }} aguardando sua confirmação</small>
+            } @else {
+              <small>Acompanhe devoluções, perdões e valores pendentes.</small>
+            }
+          </div>
+          @if (pendingLoanCount > 0) {
+            <button class="secondary" [disabled]="loading()" (click)="showLoans('pending')">Ver pendências</button>
+          }
+        </article>
+      </section>
+    }
+
+    @if (tab === 'loans') {
     <section class="section">
-      <div class="item-heading"><h3>Empréstimos</h3>
+      <div class="item-heading"><h1 class="page-title">Empréstimos</h1>
         @if (couple()?.isLinked) {
           <button class="secondary" [disabled]="loading() || needsRefresh()" (click)="openPanel('loan')">+ Emprestar</button>
         }
       </div>
-      @if (tab === 'loans' && panel === 'loan') {
+      @if (!panel) {
+        <p class="hint">Acompanhe o que você emprestou e o que precisa devolver. Os valores não alteram suas carteiras.</p>
+        <nav class="subnav" aria-label="Status de empréstimos">
+          <button [class.active]="loanView === 'active'" [attr.aria-current]="loanView === 'active' ? 'page' : null" [disabled]="loading()" (click)="selectLoanView('active')">Em aberto</button>
+          <button [class.active]="loanView === 'pending'" [attr.aria-current]="loanView === 'pending' ? 'page' : null" [disabled]="loading()" (click)="selectLoanView('pending')">Pendentes @if (pendingLoanCount > 0) { <span class="count">{{ pendingLoanCount }}</span> }</button>
+          <button [class.active]="loanView === 'history'" [attr.aria-current]="loanView === 'history' ? 'page' : null" [disabled]="loading()" (click)="selectLoanView('history')">Histórico</button>
+        </nav>
+      }
+      @if (panel === 'loan') {
         <section class="editor">
           <div class="item-heading"><h3>Novo empréstimo</h3><button class="secondary" [disabled]="loading()" (click)="closePanel()">Fechar</button></div>
           <p class="hint">A outra pessoa deverá confirmar a dívida. Esta operação não altera os saldos das carteiras.</p>
@@ -418,11 +478,12 @@
         </section>
       }
 
-      @for (loan of loans(); track loan.id) {
+      @if (!panel) {
+      @for (loan of visibleLoans; track loan.id) {
         <article class="loan-card">
 
           <small>
-            {{ loan.isLender ? 'Credor' : 'Devedor' }}
+            {{ loan.isLender ? 'Você tem a receber' : 'Você tem a devolver' }}
           </small>
 
           <h3>{{ loan.description }}</h3>
@@ -532,7 +593,8 @@
 
         </article>
       } @empty {
-        <p class="empty">Nenhum empréstimo encontrado.</p>
+        <p class="empty">{{ loanView === 'active' ? 'Nenhum empréstimo em aberto.' : loanView === 'pending' ? 'Nenhum empréstimo aguardando confirmação.' : 'Nenhum empréstimo finalizado.' }}</p>
+      }
       }
     </section>
 
