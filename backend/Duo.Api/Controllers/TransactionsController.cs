@@ -187,7 +187,7 @@ public class TransactionsController : ControllerBase
                 x.WalletId,
                 walletName = x.Wallet.Name,
                 x.CategoryId,
-                categoryName = x.Category != null
+                categoryName = x.Type == TransactionType.CardBillPayment ? "Faturas de cartao" : x.Category != null
                     ? x.Category.Name
                     : "Sem categoria",
                 x.Description,
