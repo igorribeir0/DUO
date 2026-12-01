@@ -247,12 +247,39 @@
           @for (member of couple()?.members ?? []; track member.userId) {
             <p>{{ member.name }} {{ member.isMe ? '(você)' : '' }}</p>
           }
+          <h3>Resumo financeiro do casal</h3>
+          <p class="hint">Os saldos são atuais; receitas e despesas correspondem ao mês indicado. Apenas os totais autorizados pelo parceiro são exibidos.</p>
+          @if (coupleSummary(); as summary) {
+            <p class="hint">Mês: {{ summary.month }} · Consultado às {{ summary.asOf | date:'HH:mm:ss' }}</p>
+            <div class="shared-summary">
+              @for (person of [summary.own, summary.partner]; track $index; let i = $index) {
+                <article class="shared-person">
+                  <h4>{{ i === 0 ? 'Minhas finanças' : person.name }}</h4>
+                  <div class="shared-metric">
+                    <small>Saldo atual</small>
+                    <strong>{{ person.balance === null ? 'Privado' : (person.balance | currency:'BRL') }}</strong>
+                  </div>
+                  <div class="shared-metric">
+                    <small>Receitas do mês</small>
+                    <strong>{{ person.income === null ? 'Privado' : (person.income | currency:'BRL') }}</strong>
+                  </div>
+                  <div class="shared-metric">
+                    <small>Despesas do mês</small>
+                    <strong>{{ person.expenses === null ? 'Privado' : (person.expenses | currency:'BRL') }}</strong>
+                  </div>
+                </article>
+              }
+            </div>
+          } @else {
+            <p class="hint" role="status">{{ coupleSummaryMessage() || (loading() ? 'Consultando permissões e valores...' : 'Atualize para consultar os valores compartilhados.') }}</p>
+          }
+          <button type="button" class="secondary" [disabled]="loading()" (click)="reload()">Atualizar resumo</button>
           <h3>Minha privacidade</h3>
           <form (ngSubmit)="savePrivacy()">
             <label class="check"><input type="checkbox" name="shareBalance" [(ngModel)]="privacy.shareBalance"> Compartilhar saldo</label>
             <label class="check"><input type="checkbox" name="shareIncome" [(ngModel)]="privacy.shareIncome"> Compartilhar receitas</label>
             <label class="check"><input type="checkbox" name="shareExpenses" [(ngModel)]="privacy.shareExpenses"> Compartilhar despesas</label>
-            <p class="hint">As preferências são salvas. A visualização compartilhada ainda será implementada.</p>
+            <p class="hint">Seu parceiro poderá consultar apenas os totais que você autorizar. Carteiras, categorias e lançamentos individuais não são compartilhados. Ao desativar uma opção, o valor fica indisponível nas próximas consultas.</p>
             <button class="primary" [disabled]="loading() || needsRefresh()">Salvar privacidade</button>
           </form>
         } @else if (couple()?.hasCouple) {
