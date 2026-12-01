@@ -12,5 +12,6 @@ public enum TransactionType
     TransferOut = 8,
     TransferIn = 9,
     BalanceAdjustmentOut = 10,
-    BalanceAdjustmentIn = 11
+    BalanceAdjustmentIn = 11,
+    CardBillPayment = 12
 }

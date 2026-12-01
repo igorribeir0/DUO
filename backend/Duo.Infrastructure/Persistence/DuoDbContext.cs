@@ -36,10 +36,51 @@ public class DuoDbContext
 
     public DbSet<LoanEvent> LoanEvents => Set<LoanEvent>();
 
+    public DbSet<CreditCard> CreditCards => Set<CreditCard>();
+    public DbSet<CardPurchase> CardPurchases => Set<CardPurchase>();
+    public DbSet<CardInstallment> CardInstallments => Set<CardInstallment>();
+    public DbSet<CardBillPayment> CardBillPayments => Set<CardBillPayment>();
+
     protected override void OnModelCreating(
         ModelBuilder builder)
     {
         base.OnModelCreating(builder);
+
+        builder.Entity<CreditCard>(e =>
+        {
+            e.ToTable("CreditCards");
+            e.Property(x => x.Name).HasMaxLength(100).IsRequired();
+            e.Property(x => x.CreditLimit).HasPrecision(18, 2);
+            e.HasIndex(x => new { x.UserId, x.RequestId }).IsUnique();
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
+            e.Property(x => x.UpdatedAt).IsConcurrencyToken();
+        });
+        builder.Entity<CardPurchase>(e =>
+        {
+            e.ToTable("CardPurchases");
+            e.Property(x => x.Description).HasMaxLength(250).IsRequired();
+            e.Property(x => x.Amount).HasPrecision(18, 2);
+            e.HasIndex(x => new { x.CardId, x.RequestId }).IsUnique();
+            e.HasOne(x => x.Card).WithMany().HasForeignKey(x => x.CardId).OnDelete(DeleteBehavior.Restrict);
+        });
+        builder.Entity<CardInstallment>(e =>
+        {
+            e.ToTable("CardInstallments");
+            e.Property(x => x.Amount).HasPrecision(18, 2);
+            e.HasIndex(x => new { x.PurchaseId, x.Number }).IsUnique();
+            e.HasIndex(x => x.BillMonth);
+            e.HasOne(x => x.Purchase).WithMany().HasForeignKey(x => x.PurchaseId).OnDelete(DeleteBehavior.Restrict);
+        });
+        builder.Entity<CardBillPayment>(e =>
+        {
+            e.ToTable("CardBillPayments");
+            e.Property(x => x.Amount).HasPrecision(18, 2);
+            e.HasIndex(x => new { x.CardId, x.BillMonth }).IsUnique().HasFilter("\"IsCancelled\" = FALSE");
+            e.HasIndex(x => x.TransactionId).IsUnique();
+            e.HasIndex(x => new { x.CardId, x.RequestId }).IsUnique();
+            e.HasOne(x => x.Card).WithMany().HasForeignKey(x => x.CardId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Transaction).WithMany().HasForeignKey(x => x.TransactionId).OnDelete(DeleteBehavior.Restrict);
+        });
 
         builder.Entity<User>().ToTable("Users");
         builder.Entity<Wallet>().ToTable("Wallets");

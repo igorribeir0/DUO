@@ -89,14 +89,29 @@ public sealed class AccountDataController(DuoDbContext db, SignInManager<Applica
                 e.EventDate, createdByMe = e.CreatedByUserId == id, e.CreatedAt, e.UpdatedAt })
             .ToListAsync(ct);
 
+        var cards = await db.CreditCards.AsNoTracking().Where(c => c.UserId == id)
+            .Select(c => new { c.Id, c.Name, c.CreditLimit, c.DueDay, c.CreatedAt, c.UpdatedAt }).ToListAsync(ct);
+        var purchasesQuery = db.CardPurchases.AsNoTracking().Where(p => p.Card.UserId == id);
+        if (await purchasesQuery.CountAsync(ct) > 10000 ||
+            await db.CardInstallments.CountAsync(i => i.Purchase.Card.UserId == id, ct) > 40000 ||
+            await db.CardBillPayments.CountAsync(p => p.Card.UserId == id, ct) > 20000)
+            return Conflict(new { message = "Historico de cartoes acima do limite. Solicite uma exportacao assistida." });
+        var cardPurchases = await purchasesQuery.Select(p => new { p.Id, p.CardId, p.Description, p.Amount,
+            p.PurchaseDate, p.IsCancelled, p.CreatedAt, p.UpdatedAt }).ToListAsync(ct);
+        var cardInstallments = await db.CardInstallments.AsNoTracking().Where(i => i.Purchase.Card.UserId == id)
+            .Select(i => new { i.Id, i.PurchaseId, i.Number, i.BillMonth, i.Amount, i.CreatedAt, i.UpdatedAt }).ToListAsync(ct);
+        var cardPayments = await db.CardBillPayments.AsNoTracking().Where(p => p.Card.UserId == id && p.Transaction.UserId == id)
+            .Select(p => new { p.Id, p.CardId, p.BillMonth, p.TransactionId, p.Amount, p.IsCancelled, p.CreatedAt, p.UpdatedAt }).ToListAsync(ct);
+
         await snapshot.CommitAsync(ct);
         Response.Headers["Content-Disposition"] = "attachment; filename=duo-meus-dados.json";
         return Ok(new
         {
-            formatVersion = 1, exportedAt = DateTime.UtcNow,
+            formatVersion = 2, exportedAt = DateTime.UtcNow,
             profile = new { profile.DomainUserId, profile.Name, profile.Email, profile.EmailConfirmed,
                 profile.ProfileImageUrl, profile.CreatedAt, profile.UpdatedAt },
             wallets, categories, transactions, relationships, loans, loanItems = items, loanEvents = events,
+            cards, cardPurchases, cardInstallments, cardPayments,
             scope = "Dados individuais e registros de emprestimos autorizados ao participante. Valores de terceiros compartilhados no painel nao sao incluidos."
         });
     }
