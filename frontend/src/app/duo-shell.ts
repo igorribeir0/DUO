@@ -60,6 +60,20 @@ interface Couple {
   pendingInvitation?: { expiresAt: string } | null;
 }
 
+interface FinancialSummary {
+  name: string;
+  balance: number | null;
+  income: number | null;
+  expenses: number | null;
+}
+
+interface CoupleSummary {
+  month: string;
+  asOf: string;
+  own: FinancialSummary;
+  partner: FinancialSummary;
+}
+
 interface Privacy {
   shareBalance: boolean;
   shareIncome: boolean;
@@ -138,6 +152,14 @@ export class DuoShell {
   readonly userName = signal('');
   readonly dashboard = signal<Dashboard | null>(null);
   readonly couple = signal<Couple | null>(null);
+  readonly coupleSummary = signal<CoupleSummary | null>(null);
+  readonly coupleSummaryMessage = signal('');
+  private summaryTimer: ReturnType<typeof setTimeout> | undefined;
+  private clearCoupleSummary(): void {
+    clearTimeout(this.summaryTimer);
+    this.coupleSummary.set(null);
+    this.coupleSummaryMessage.set('');
+  }
   readonly loans = signal<Loan[]>([]);
   readonly loading = signal(false);
   readonly error = signal('');
@@ -147,6 +169,7 @@ export class DuoShell {
   }
 
   private async refresh(): Promise<void> {
+    this.clearCoupleSummary();
     const session = this.session;
     const options = this.authHeaders();
     const [dashboard, couple, loanData, categories, statement] = await Promise.all([
@@ -166,6 +189,30 @@ export class DuoShell {
     this.privacy = { ...(couple.privacy ?? { shareBalance: false, shareIncome: false, shareExpenses: false }) };
     if (couple.status !== 'PendingInvitation') this.invitation.set(null);
     this.needsRefresh.set(false);
+    if (this.tab === 'couple' && couple.isLinked) {
+      await this.refreshCoupleSummary(session, dashboard.month);
+    }
+  }
+
+  private async refreshCoupleSummary(session: number, month: string): Promise<void> {
+    try {
+      const summary = await firstValueFrom(this.http.get<CoupleSummary>(
+        '/api/couples/dashboard?month=' + encodeURIComponent(month), this.authHeaders()
+      ));
+      if (session !== this.session || this.tab !== 'couple') return;
+      this.coupleSummary.set(summary);
+      this.summaryTimer = setTimeout(() => {
+        this.coupleSummary.set(null);
+        this.coupleSummaryMessage.set('Resumo ocultado para proteger a privacidade. Atualize para consultar novamente.');
+      }, 60000);
+    } catch (error: unknown) {
+      if (session !== this.session || this.tab !== 'couple') return;
+      if (error instanceof HttpErrorResponse && error.status === 401) {
+        this.handleFailure(error);
+        return;
+      }
+      this.coupleSummaryMessage.set('Resumo compartilhado indisponível. Atualize os dados para tentar novamente.');
+    }
   }
 
   private message(error: unknown): string {
@@ -260,6 +307,7 @@ export class DuoShell {
     this.userName.set('');
     this.dashboard.set(null);
     this.couple.set(null);
+    this.clearCoupleSummary();
     this.loans.set([]);
     this.categories.set([]);
     this.statement.set(null);
@@ -285,12 +333,16 @@ export class DuoShell {
   }
 
   selectTab(tab: typeof this.tab): void {
+    if (this.loading()) return;
+    this.clearCoupleSummary();
     this.tab = tab;
     this.panel = '';
     this.eventForm = null;
+    if (tab === 'couple') void this.reload();
   }
 
   openPanel(panel: typeof this.panel, type = 2): void {
+    this.clearCoupleSummary();
     this.panel = panel;
     this.tab = panel === 'loan' ? 'loans' : 'finance';
     if (panel === 'transaction') {
