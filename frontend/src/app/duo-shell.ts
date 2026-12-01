@@ -13,7 +13,8 @@ interface AdminAccount {
   active: boolean; createdAt: string; lockoutEnd: string | null;
 }
 interface AdminDetails {
-  account: AdminAccount & { updatedAt: string | null; accessFailedCount: number; twoFactorEnabled: boolean };
+  account: AdminAccount & { updatedAt: string | null; accessFailedCount: number; twoFactorEnabled: boolean; hasPassword: boolean };
+  maintenanceEnabled: boolean;
   wallets: number; transactions: number; categories: number; loans: number; linked: boolean;
 }
 interface AdminOverview {
@@ -509,6 +510,22 @@ export class DuoShell {
   sendAdminRecovery(id: string): void {
     if (!window.confirm('Enviar link de recuperação somente ao e-mail cadastrado? O cliente escolherá a senha.')) return;
     void this.adminRead<{ message: string }>('users/' + id + '/send-recovery', {}, data => this.notice.set(data.message));
+  }
+
+  maintainAdminUser(id: string, operation: 'revoke-sessions' | 'unlock-account' | 'require-password-reset'): void {
+    const detail = this.adminDetails();
+    if (!detail?.maintenanceEnabled || detail.account.userId !== id || this.adminBusy()) return;
+    const descriptions = {
+      'revoke-sessions': 'Revogar as sessões atuais desta conta?',
+      'unlock-account': 'Remover o bloqueio e zerar as tentativas falhas desta conta?',
+      'require-password-reset': 'Invalidar a senha atual e encerrar as sessões? O titular precisará criar outra senha pelo e-mail confirmado. Se o envio falhar, será preciso reenviar a recuperação.'
+    };
+    if (!window.confirm(descriptions[operation] + '\nConta: ' + detail.account.email)) return;
+    void this.adminRead<{ message: string; recoverySent: boolean | null }>(
+      'users/' + id + '/maintenance/' + operation, { confirmUserId: id }, result => {
+        this.adminDetails.set(null);
+        this.notice.set(result.message + ' Consulte os detalhes novamente.');
+      });
   }
 
   private authHeaders() {
