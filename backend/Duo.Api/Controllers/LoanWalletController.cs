@@ -27,6 +27,7 @@ public class LoanWalletController(DuoDbContext db) : ControllerBase
     private IQueryable<Duo.Domain.Entities.Loan> Allowed(Guid user) =>
         db.Loans.Where(l => (l.LenderUserId == user || l.BorrowerUserId == user) &&
             l.Couple.IsActive && l.Couple.LinkedAt != null &&
+            l.Couple.Members.Count(m => m.IsActive && m.User.IsActive) == 2 &&
             l.Couple.Members.Any(m => m.UserId == user && m.IsActive && m.User.IsActive));
 
     [HttpGet("wallet-postings")]
