@@ -166,7 +166,7 @@ export class DuoShell {
   private transferRequestId = '';
   coupleName = '';
   inviteInput = '';
-  readonly invitation = signal<{ token: string; expiresAt: string } | null>(null);
+  readonly invitation = signal<{ token: string; expiresAt: string; coupleId: string } | null>(null);
   privacy: Privacy = { shareBalance: false, shareIncome: false, shareExpenses: false };
   private loanRequestId = '';
   confirmingLoanId = '';
@@ -255,7 +255,7 @@ export class DuoShell {
     if (session !== this.session) return;
     this.dashboard.set(dashboard);
     if (this.couple()?.coupleId !== couple.coupleId) {
-      this.invitation.set(null);
+      if (this.invitation()?.coupleId !== couple.coupleId) this.invitation.set(null);
       if (this.panel === 'loan') this.closePanel();
       this.confirmingLoanId = '';
       this.confirmWalletId = '';
@@ -800,7 +800,7 @@ export class DuoShell {
 
   createInvite(): void {
     if (this.coupleName.trim().length < 2) return this.invalid('Informe um nome para o casal.');
-    void this.mutate(() => this.post<{ token: string; expiresAt: string }>('couples/invite', { name: this.coupleName.trim() }), 'Convite criado. Compartilhe o código somente com seu parceiro.', data => {
+    void this.mutate(() => this.post<{ token: string; expiresAt: string; coupleId: string }>('couples/invite', { name: this.coupleName.trim() }), 'Convite criado. Compartilhe o código somente com seu parceiro.', data => {
       this.invitation.set(data);
       this.coupleName = '';
     });
