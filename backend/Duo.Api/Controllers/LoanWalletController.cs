@@ -1,6 +1,5 @@
 using System.Data;
-using System.Security.Cryptography;
-using System.Text;
+using System.ComponentModel.DataAnnotations;
 using Duo.Api.Helpers;
 using Duo.Domain.Enums;
 using Duo.Infrastructure.Persistence;
@@ -20,9 +19,8 @@ public class LoanWalletController(DuoDbContext db) : ControllerBase
 {
     public sealed record PostingRequest(Guid WalletId);
 
-    private static Guid PostingId(Guid user, Guid loan, Guid source, bool repayment) =>
-        new(SHA256.HashData(Encoding.UTF8.GetBytes(
-            $"duo:loan-wallet:v1:{user:N}:{loan:N}:{source:N}:{repayment}")).AsSpan(0, 16));
+    public sealed record CancelPostingRequest([Required, StringLength(200)] string Reason, DateTime? ExpectedUpdatedAt);
+
 
     private IQueryable<Duo.Domain.Entities.Loan> Allowed(Guid user) =>
         db.Loans.Where(l => (l.LenderUserId == user || l.BorrowerUserId == user) &&
@@ -44,7 +42,7 @@ public class LoanWalletController(DuoDbContext db) : ControllerBase
                     t.Type == TransactionType.LoanReceived ||
                     t.Type == TransactionType.LoanRepaymentSent ||
                     t.Type == TransactionType.LoanRepaymentReceived))
-            .Select(t => new { t.Id, t.LoanId, t.WalletId, walletName = t.Wallet.Name })
+            .Select(t => new { t.Id, t.LoanId, t.WalletId, t.UpdatedAt, walletName = t.Wallet.Name })
             .ToListAsync();
         var lookup = entries.ToDictionary(t => t.Id);
         var result = new List<object>();
@@ -53,9 +51,9 @@ public class LoanWalletController(DuoDbContext db) : ControllerBase
         {
             void Add(Guid source, bool repayment)
             {
-                var id = PostingId(user.Value, loan.Id, source, repayment);
+                var id = LoanPosting.Id(user.Value, loan.Id, source, repayment);
                 if (lookup.TryGetValue(id, out var entry))
-                    result.Add(new { loanId = loan.Id, sourceId = source, repayment, entry.WalletId, entry.walletName });
+                    result.Add(new { loanId = loan.Id, sourceId = source, repayment, entry.WalletId, entry.walletName, entry.UpdatedAt });
             }
             Add(item.Id, false);
             foreach (var e in item.Events.Where(e => e.Type == LoanEventType.Repayment))
@@ -84,15 +82,15 @@ public class LoanWalletController(DuoDbContext db) : ControllerBase
                 w.UserId == user.Value && w.IsActive);
             if (wallet == null) return NotFound(new { message = "Carteira ativa nao encontrada." });
 
-            var id = PostingId(user.Value, loanId, sourceId, repayment);
-            if (await db.Transactions.AnyAsync(t => t.Id == id))
+            var id = LoanPosting.Id(user.Value, loanId, sourceId, repayment);
+            var existing = await db.Transactions.SingleOrDefaultAsync(t => t.Id == id);
+            if (existing != null && (existing.IsConfirmed || existing.UserId != user.Value || existing.LoanId != loanId))
                 return Conflict(new { message = "Este valor ja foi registrado. Consulte o extrato." });
 
             var lender = loan.LenderUserId == user.Value;
             decimal amount;
             DateTime date;
             TransactionType type;
-            string description;
             if (repayment)
             {
                 var e = loan.Items.SelectMany(i => i.Events)
@@ -101,7 +99,6 @@ public class LoanWalletController(DuoDbContext db) : ControllerBase
                 amount = e.Amount;
                 date = e.EventDate;
                 type = lender ? TransactionType.LoanRepaymentReceived : TransactionType.LoanRepaymentSent;
-                description = lender ? "Devolucao recebida" : "Devolucao enviada";
             }
             else
             {
@@ -110,20 +107,26 @@ public class LoanWalletController(DuoDbContext db) : ControllerBase
                 amount = item.Amount;
                 date = loan.LoanDate;
                 type = lender ? TransactionType.LoanSent : TransactionType.LoanReceived;
-                description = lender ? "Emprestimo enviado" : "Emprestimo recebido";
             }
 
-            var entry = FinancialTransaction.ForLoanPosting(id);
-            entry.UserId = user.Value;
-            entry.WalletId = wallet.Id;
-            entry.LoanId = loan.Id;
-            entry.Type = type;
-            entry.Amount = amount;
-            entry.Description = description;
-            entry.TransactionDate = date;
-            entry.IsConfirmed = true;
-            entry.IsShared = false;
-            db.Transactions.Add(entry);
+            if (existing == null)
+            {
+                db.Transactions.Add(LoanPosting.Create(user.Value, loanId, sourceId, repayment,
+                    wallet.Id, amount, date, lender));
+            }
+            else
+            {
+                if (existing.Type != type || existing.Amount != amount)
+                    return Conflict(new { message = "Lancamento inconsistente." });
+                var audit = (existing.Notes ?? "") + "\nReativado " + DateTime.UtcNow.ToString("O") +
+                    " na carteira " + wallet.Id.ToString("N");
+                if (audit.Length > 1000)
+                    return Conflict(new { message = "Limite de correcoes atingido. Consulte o suporte." });
+                existing.WalletId = wallet.Id;
+                existing.Notes = audit;
+                existing.IsConfirmed = true;
+                existing.SetUpdated();
+            }
             await db.SaveChangesAsync();
             await tx.CommitAsync();
             return Ok(new { message = "Valor registrado na sua carteira." });
@@ -133,6 +136,46 @@ public class LoanWalletController(DuoDbContext db) : ControllerBase
              pg.SqlState == PostgresErrorCodes.DeadlockDetected))
         {
             return Conflict(new { message = "Registro duplicado ou concorrente. Atualize os dados." });
+        }
+        catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.SerializationFailure ||
+            ex.SqlState == PostgresErrorCodes.DeadlockDetected)
+        {
+            return Conflict(new { message = "Operacao concorrente. Atualize os dados." });
+        }
+    }
+
+    [HttpPost("{loanId:guid}/wallet-postings/{sourceId:guid}/cancel")]
+    public async Task<IActionResult> Cancel(Guid loanId, Guid sourceId, CancelPostingRequest request,
+        [FromQuery] bool repayment = false)
+    {
+        var user = await CurrentUser.GetActiveUserIdAsync(User, db);
+        if (user == null) return Unauthorized();
+        if (string.IsNullOrWhiteSpace(request.Reason))
+            return BadRequest(new { message = "Informe o motivo da correcao." });
+        try
+        {
+            await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+            var id = LoanPosting.Id(user.Value, loanId, sourceId, repayment);
+            var entry = await db.Transactions.SingleOrDefaultAsync(t => t.Id == id &&
+                t.UserId == user.Value && t.LoanId == loanId && t.IsConfirmed);
+            if (entry == null) return NotFound();
+            if (entry.UpdatedAt != request.ExpectedUpdatedAt)
+                return Conflict(new { message = "Lancamento alterado. Atualize os dados." });
+            var audit = (entry.Notes ?? "") + "\nEstornado " + DateTime.UtcNow.ToString("O") +
+                " carteira " + entry.WalletId.ToString("N") + ": " + request.Reason.Trim();
+            if (audit.Length > 1000)
+                return Conflict(new { message = "Limite de correcoes atingido. Consulte o suporte." });
+            entry.Notes = audit;
+            entry.IsConfirmed = false;
+            entry.SetUpdated();
+            await db.SaveChangesAsync();
+            await tx.CommitAsync();
+            return Ok(new { message = "Lancamento de caixa estornado; a divida permanece igual." });
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException pg &&
+            (pg.SqlState == PostgresErrorCodes.SerializationFailure || pg.SqlState == PostgresErrorCodes.DeadlockDetected))
+        {
+            return Conflict(new { message = "Operacao concorrente. Atualize os dados." });
         }
         catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.SerializationFailure ||
             ex.SqlState == PostgresErrorCodes.DeadlockDetected)
