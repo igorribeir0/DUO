@@ -3,6 +3,8 @@ using Duo.Api.Contracts.Finance;
 using Npgsql;
 using Duo.Api.Helpers;
 using Duo.Domain.Entities;
+using Duo.Domain.Enums;
+using System.ComponentModel.DataAnnotations;
 using Duo.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -129,6 +131,39 @@ public class WalletsController : ControllerBase
             wallet.IsActive = request.IsActive;
             return Ok(new { message = request.IsActive ? "Carteira reativada." : "Carteira arquivada." });
         });
+
+    public sealed record AdjustmentRequest(decimal ExpectedBalance, decimal ActualBalance,
+        DateTime? ExpectedUpdatedAt, [Required, StringLength(250)] string Reason);
+
+    [HttpPost("{id:guid}/adjustments")]
+    public Task<IActionResult> Adjust(Guid id, AdjustmentRequest request)
+    {
+        if (string.IsNullOrWhiteSpace(request.Reason) ||
+            Math.Abs(request.ActualBalance) > 999999999.99m ||
+            decimal.Round(request.ActualBalance, 2) != request.ActualBalance)
+            return Task.FromResult<IActionResult>(BadRequest(new { message = "Informe saldo e motivo validos." }));
+
+        return ChangeAsync(id, request.ExpectedUpdatedAt, async (wallet, userId) =>
+        {
+            if (!wallet.IsActive) return Conflict(new { message = "Reative a carteira antes de ajustar." });
+            var current = await WalletQueries.ForUser(_context, userId, true).SingleAsync(x => x.Id == id);
+            if (current.Balance != request.ExpectedBalance)
+                return Conflict(new { message = "Saldo alterado. Atualize antes de ajustar." });
+            var difference = request.ActualBalance - current.Balance;
+            if (difference == 0m)
+                return Ok(new { message = "Saldo ja reconciliado." });
+            if (Math.Abs(difference) > 999999999.99m)
+                return BadRequest(new { message = "Diferenca excede o limite permitido." });
+            _context.Transactions.Add(new Transaction
+            {
+                UserId = userId, WalletId = wallet.Id, Amount = Math.Abs(difference),
+                Type = difference > 0 ? TransactionType.BalanceAdjustmentIn : TransactionType.BalanceAdjustmentOut,
+                Description = "Ajuste de saldo", Notes = request.Reason.Trim(),
+                TransactionDate = DateTime.UtcNow, IsConfirmed = true, IsShared = false
+            });
+            return Ok(new { message = "Saldo ajustado com historico." });
+        });
+    }
 
     private async Task<IActionResult> ChangeAsync(
         Guid id, DateTime? expectedUpdatedAt,
