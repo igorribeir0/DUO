@@ -311,7 +311,7 @@ public class LoansController : ControllerBase
             });
         }
 
-        return await ModifyAsync(id, async (loan, userId) =>
+        return await ModifyCashAsync(id, async (loan, userId) =>
         {
             var item = loan.Items
                 .FirstOrDefault(x => x.Id == itemId)
@@ -361,13 +361,13 @@ public class LoansController : ControllerBase
 
     private async Task<IActionResult> ModifyAsync(
         Guid id,
-        Action<Loan, Guid> operation) => ModifyAsync(id, (loan, user) =>
+        Action<Loan, Guid> operation) => ModifyCashAsync(id, (loan, user) =>
         {
             operation(loan, user);
             return Task.CompletedTask;
         });
 
-    private async Task<IActionResult> ModifyAsync(Guid id, Func<Loan, Guid, Task> operation)
+    private async Task<IActionResult> ModifyCashAsync(Guid id, Func<Loan, Guid, Task> operation)
     {
         var userId = await CurrentUser
             .GetActiveUserIdAsync(User, _context);
