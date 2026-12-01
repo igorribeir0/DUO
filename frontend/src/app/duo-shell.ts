@@ -281,11 +281,13 @@ export class DuoShell {
   }
 
   private async refreshCoupleSummary(session: number, month: string): Promise<void> {
+    const coupleId = this.couple()?.coupleId;
+    if (!coupleId) return;
     try {
       const summary = await firstValueFrom(this.http.get<CoupleSummary>(
-        '/api/couples/dashboard?month=' + encodeURIComponent(month), this.authHeaders()
+        '/api/couples/dashboard?month=' + encodeURIComponent(month) + '&coupleId=' + encodeURIComponent(coupleId), this.authHeaders()
       ));
-      if (session !== this.session || this.tab !== 'couple') return;
+      if (session !== this.session || this.tab !== 'couple' || this.couple()?.coupleId !== coupleId) return;
       this.coupleSummary.set(summary);
       this.summaryTimer = setTimeout(() => {
         this.coupleSummary.set(null);
