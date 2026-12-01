@@ -70,7 +70,7 @@ public class FinancialOperationsController : ControllerBase
     }
 
     [HttpDelete("{id:guid}")]
-    public async Task<IActionResult> Delete(Guid id, [FromQuery] DateTime? expectedUpdatedAt = null)
+    public async Task<IActionResult> Delete(Guid id, [FromQuery] DateTimeOffset? expectedUpdatedAt = null)
     {
         var userId = await CurrentUser.GetActiveUserIdAsync(User, _context);
         if (userId == null) return Unauthorized();
@@ -79,7 +79,7 @@ public class FinancialOperationsController : ControllerBase
         {
             var entry = await Editable(userId.Value).SingleOrDefaultAsync(x => x.Id == id);
             if (entry == null) return NotFound();
-            if (entry.UpdatedAt != expectedUpdatedAt)
+            if (entry.UpdatedAt != expectedUpdatedAt?.UtcDateTime)
                 return Conflict(new { message = "Movimentacao alterada. Atualize o extrato." });
 
             // Preserve the original row; exclude it from confirmed financial totals.
