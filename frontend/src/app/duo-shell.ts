@@ -8,6 +8,16 @@ import {
 } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 
+interface InsightMonth {
+  month: string; income: number; expenses: number; result: number;
+  savingsRate: number | null; entryCount: number; isPartial: boolean;
+}
+interface Insights {
+  month: string; currentMonth: string; asOf: string; months: InsightMonth[];
+  focus: InsightMonth; previous: InsightMonth | null;
+  topCategories: { name: string; amount: number; percentage: number }[];
+  achievements: string[]; basis: 'cash';
+}
 interface AuthResponse {
   userId: string;
   name: string;
@@ -161,7 +171,16 @@ export class DuoShell {
   newPassword = '';
   confirmNewPassword = '';
   exportPassword = '';
-  tab: 'home' | 'finance' | 'couple' | 'loans' | 'account' = 'home';
+  tab: 'home' | 'finance' | 'couple' | 'loans' | 'account' | 'insights' = 'home';
+  readonly insights = signal<Insights | null>(null);
+  readonly insightsMessage = signal('');
+  insightsMonth = '';
+  readonly achievementCards = [
+    { id: 'recorded', icon: '✓', title: 'Começou a organizar', description: 'Pelo menos uma receita ou despesa registrada no período.' },
+    { id: 'threeMonths', icon: '✦', title: 'Criando consistência', description: 'Registros em pelo menos três meses do período.' },
+    { id: 'positiveMonth', icon: '↗', title: 'Um mês no positivo', description: 'Um mês concluído com receitas maiores que despesas.' },
+    { id: 'thousandResult', icon: '★', title: 'Marco de R$ 1.000', description: 'Um mês concluído com resultado de pelo menos R$ 1.000.' }
+  ];
   financeView: 'statement' | 'wallets' | 'categories' = 'statement';
   loanView: 'active' | 'pending' | 'history' = 'active';
   loanScope: 'all' | 'current' | 'previous' = 'all';
@@ -377,6 +396,53 @@ export class DuoShell {
     }
   }
 
+  monthLabel(month: string, short = false): string {
+    const [year, number] = month.split('-');
+    const names = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
+      'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
+    const name = names[Number(number) - 1];
+    return name ? (short ? name.slice(0, 3) + '/' + year.slice(-2) : name + ' de ' + year) : month;
+  }
+
+  insightWidth(value: number): number {
+    const data = this.insights();
+    const max = Math.max(0, ...(data?.months.flatMap(m => [m.income, m.expenses]) ?? []));
+    return max > 0 ? this.chartWidth(value / max * 100) : 0;
+  }
+
+  private async refreshInsights(session: number): Promise<void> {
+    this.insights.set(null);
+    this.insightsMessage.set('');
+    const month = this.insightsMonth;
+    try {
+      const result = await firstValueFrom(this.http.get<Insights>('/api/insights' +
+        (month ? '?month=' + encodeURIComponent(month) : ''), this.authHeaders()));
+      if (session !== this.session || this.tab !== 'insights') return;
+      this.insights.set(result);
+      this.insightsMonth = result.month;
+    } catch (error: unknown) {
+      if (session !== this.session || this.tab !== 'insights') return;
+      if (error instanceof HttpErrorResponse && error.status === 401) throw error;
+      this.insightsMessage.set('Não foi possível carregar sua retrospectiva. Tente atualizar.');
+    }
+  }
+
+  async shiftInsightsMonth(direction: number): Promise<void> {
+    if (this.loading() || this.tab !== 'insights' || ![-1, 1].includes(direction)) return;
+    const data = this.insights();
+    if (!data) return;
+    const [year, month] = data.month.split('-').map(Number);
+    const next = year * 12 + month - 1 + direction;
+    const value = Math.floor(next / 12) + '-' + String(next % 12 + 1).padStart(2, '0');
+    if (value > data.currentMonth || value < '1900-01') return;
+    this.insightsMonth = value;
+    this.loading.set(true);
+    const session = this.session;
+    try { await this.refreshInsights(session); }
+    catch (error: unknown) { if (session === this.session) this.handleFailure(error); }
+    finally { if (session === this.session) this.loading.set(false); }
+  }
+
   private authHeaders() {
     return { headers: new HttpHeaders({ Authorization: 'Bearer ' + this.accessToken }) };
   }
@@ -418,6 +484,8 @@ export class DuoShell {
     this.statementMonth = statement.month;
     this.privacy = { ...(couple.privacy ?? { shareBalance: false, shareIncome: false, shareExpenses: false }) };
     if (couple.status !== 'PendingInvitation') this.invitation.set(null);
+    if (this.tab === 'insights') await this.refreshInsights(session);
+    if (session !== this.session) return;
     this.needsRefresh.set(false);
     if (this.tab === 'couple' && couple.isLinked) {
       await this.refreshCoupleSummary(session, dashboard.month);
@@ -555,6 +623,9 @@ export class DuoShell {
     this.exportPassword = '';
     this.userName.set('');
     this.dashboard.set(null);
+    this.insights.set(null);
+    this.insightsMessage.set('');
+    this.insightsMonth = '';
     this.couple.set(null);
     this.clearCoupleSummary();
     this.loans.set([]);
@@ -640,6 +711,9 @@ export class DuoShell {
   selectTab(tab: typeof this.tab): void {
     if (this.loading()) return;
     this.clearCoupleSummary();
+    this.insights.set(null);
+    this.insightsMessage.set('');
+    if (tab === 'insights') this.insightsMonth = '';
     this.tab = tab;
     window.scrollTo({ top: 0, behavior: 'auto' });
     this.panel = '';
@@ -653,7 +727,7 @@ export class DuoShell {
     this.newPassword = '';
     this.confirmNewPassword = '';
     this.exportPassword = '';
-    if (tab === 'couple') void this.reload();
+    if (tab === 'couple' || tab === 'insights') void this.reload();
   }
 
   openPanel(panel: typeof this.panel, type = 2): void {
