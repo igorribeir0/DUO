@@ -54,13 +54,14 @@
       <button class="secondary" [disabled]="loading() || needsRefresh()" (click)="openPanel('transaction', 2)">− Despesa</button>
       <button class="secondary" [disabled]="loading() || needsRefresh()" (click)="openPanel('wallet')">+ Carteira</button>
       <button class="secondary" [disabled]="loading() || needsRefresh()" (click)="openPanel('category')">+ Categoria</button>
+      <button class="secondary" [disabled]="loading() || needsRefresh()" (click)="openPanel('transfer')">⇄ Transferir</button>
     </div>
 
     @if (tab === 'finance' && panel) {
       <section class="editor">
         <div class="item-heading">
-          <h3>{{ panel === 'wallet' ? 'Nova carteira' : panel === 'category' ? 'Nova categoria' : transactionForm.type === 1 ? 'Nova receita' : 'Nova despesa' }}</h3>
-          <button class="secondary" [disabled]="loading()" (click)="panel = ''">Fechar</button>
+          <h3>{{ panel === 'wallet' ? 'Nova carteira' : panel === 'category' ? 'Nova categoria' : panel === 'transfer' ? 'Transferir entre carteiras' : editingEntry ? 'Editar movimentação' : transactionForm.type === 1 ? 'Nova receita' : 'Nova despesa' }}</h3>
+          <button class="secondary" [disabled]="loading()" (click)="closePanel()">Fechar</button>
         </div>
         @if (panel === 'wallet') {
           <form #wf="ngForm" (ngSubmit)="createWallet()">
@@ -92,6 +93,40 @@
             <button class="primary" [disabled]="cf.invalid || loading() || needsRefresh()">Salvar categoria</button>
           </form>
         }
+        @if (panel === 'transfer') {
+          @if (data.wallets.length < 2) {
+            <p>Crie duas carteiras para realizar uma transferência.</p>
+            <button class="secondary" (click)="openPanel('wallet')">Criar carteira</button>
+          } @else {
+            <form #trf="ngForm" (ngSubmit)="createTransfer()">
+              <label for="sourceWallet">Carteira de origem</label>
+              <select id="sourceWallet" name="sourceWallet" [(ngModel)]="transferForm.sourceWalletId" required>
+                <option value="">Selecione</option>
+                @for (wallet of data.wallets; track wallet.id) {
+                  <option [value]="wallet.id">{{ wallet.name }} — {{ wallet.balance | currency:'BRL' }}</option>
+                }
+              </select>
+              <label for="destinationWallet">Carteira de destino</label>
+              <select id="destinationWallet" name="destinationWallet" [(ngModel)]="transferForm.destinationWalletId" required>
+                <option value="">Selecione</option>
+                @for (wallet of data.wallets; track wallet.id) {
+                  <option [value]="wallet.id" [disabled]="wallet.id === transferForm.sourceWalletId">{{ wallet.name }}</option>
+                }
+              </select>
+              <label for="transferAmount">Valor (R$)</label>
+              <input id="transferAmount" name="transferAmount" type="number" min="0.01" step="0.01" [(ngModel)]="transferForm.amount" required>
+              <label for="transferDescription">Descrição (opcional)</label>
+              <input id="transferDescription" name="transferDescription" [(ngModel)]="transferForm.description" maxlength="250">
+              <label for="transferDate">Data (em branco: hoje)</label>
+              <input id="transferDate" name="transferDate" type="date" [(ngModel)]="transferForm.date">
+              <label for="transferNotes">Observações</label>
+              <textarea id="transferNotes" name="transferNotes" [(ngModel)]="transferForm.notes" maxlength="1000"></textarea>
+              <p class="hint">Não altera o saldo total nem os totais de receitas e despesas. A origem pode ficar negativa, como nos demais lançamentos.</p>
+              <button class="primary" [disabled]="trf.invalid || loading() || needsRefresh() || transferForm.sourceWalletId === transferForm.destinationWalletId">Registrar transferência</button>
+              <button type="button" class="secondary" [disabled]="loading() || needsRefresh()" (click)="startNewTransfer()">Limpar / iniciar nova transferência</button>
+            </form>
+          }
+        }
         @if (panel === 'transaction') {
           @if (!data.wallets.length) {
             <p>Crie uma carteira antes de registrar movimentações.</p>
@@ -105,6 +140,12 @@
                   <option [value]="wallet.id">{{ wallet.name }}</option>
                 }
               </select>
+              @if (editingEntry) {
+                <label for="entryType">Tipo</label>
+                <select id="entryType" name="entryType" [(ngModel)]="transactionForm.type" (ngModelChange)="transactionForm.categoryId = ''">
+                  <option [ngValue]="1">Receita</option><option [ngValue]="2">Despesa</option>
+                </select>
+              }
               <label for="transactionCategory">Categoria (opcional)</label>
               <select id="transactionCategory" name="transactionCategory" [(ngModel)]="transactionForm.categoryId">
                 <option value="">Sem categoria</option>
@@ -116,11 +157,11 @@
               <input id="transactionDescription" name="transactionDescription" [(ngModel)]="transactionForm.description" required maxlength="250">
               <label for="transactionAmount">Valor (R$)</label>
               <input id="transactionAmount" name="transactionAmount" type="number" min="0.01" step="0.01" [(ngModel)]="transactionForm.amount" required>
-              <label for="transactionDate">Data (em branco: hoje)</label>
+              <label for="transactionDate">{{ editingEntry ? 'Data (em branco: manter original)' : 'Data (em branco: hoje)' }}</label>
               <input id="transactionDate" name="transactionDate" type="date" [(ngModel)]="transactionForm.date">
               <label for="transactionNotes">Observações</label>
               <textarea id="transactionNotes" name="transactionNotes" [(ngModel)]="transactionForm.notes" maxlength="1000"></textarea>
-              <button class="primary" [disabled]="tf.invalid || loading() || needsRefresh()">Registrar movimentação</button>
+              <button class="primary" [disabled]="tf.invalid || loading() || needsRefresh()">{{ editingEntry ? 'Salvar alterações' : 'Registrar movimentação' }}</button>
             </form>
           }
         }
@@ -198,7 +239,19 @@
               <div class="item-content">
                 <strong>{{ transaction.description }}</strong>
                 <small>{{ transaction.walletName }} · {{ transaction.categoryName }} · {{ transaction.transactionDate | date:'dd/MM' }}</small>
+                @if (transaction.type === 8 || transaction.type === 9) { <small>{{ transaction.type === 8 ? 'Transferência enviada' : 'Transferência recebida' }}</small> }
                 @if (transaction.notes) { <small>{{ transaction.notes }}</small> }
+                @if (transaction.canEdit) {
+                  <div class="entry-actions">
+                    <button class="secondary" [disabled]="loading() || needsRefresh()" (click)="editTransaction(transaction)">Editar</button>
+                    <button class="secondary expense" [disabled]="loading() || needsRefresh()" (click)="deleteTransaction(transaction)">Excluir</button>
+                  </div>
+                }
+                @if (transaction.transferGroupId && (transaction.type === 8 || transaction.type === 9)) {
+                  <div class="entry-actions">
+                    <button class="secondary expense" [disabled]="loading() || needsRefresh()" (click)="cancelTransfer(transaction)">Cancelar transferência</button>
+                  </div>
+                }
               </div>
               <strong [class.income]="transactionSign(transaction.type) === '+'" [class.expense]="transactionSign(transaction.type) === '-'">{{ transactionSign(transaction.type) }} {{ transaction.amount | currency:'BRL' }}</strong>
             </article>
@@ -319,7 +372,7 @@
       </div>
       @if (tab === 'loans' && panel === 'loan') {
         <section class="editor">
-          <div class="item-heading"><h3>Novo empréstimo</h3><button class="secondary" [disabled]="loading()" (click)="panel = ''">Fechar</button></div>
+          <div class="item-heading"><h3>Novo empréstimo</h3><button class="secondary" [disabled]="loading()" (click)="closePanel()">Fechar</button></div>
           <p class="hint">A outra pessoa deverá confirmar a dívida. Esta operação não altera os saldos das carteiras.</p>
           <form #lf="ngForm" (ngSubmit)="createLoan()">
             <label for="loanDescription">Descrição</label>

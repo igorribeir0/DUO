@@ -32,12 +32,23 @@ interface Transaction {
   transactionDate: string;
 }
 
+interface StatementEntry extends Transaction {
+  walletId: string;
+  categoryId: string | null;
+  categoryName: string;
+  notes: string | null;
+  date: string;
+  updatedAt: string | null;
+  canEdit: boolean;
+  transferGroupId: string | null;
+}
+
 interface Statement {
   month: string;
   page: number;
   pageSize: number;
   total: number;
-  transactions: (Transaction & { categoryName: string; notes: string | null })[];
+  transactions: StatementEntry[];
 }
 
 interface Dashboard {
@@ -131,10 +142,13 @@ export class DuoShell {
   registerName = '';
   registering = false;
   tab: 'home' | 'finance' | 'couple' | 'loans' = 'home';
-  panel: 'wallet' | 'category' | 'transaction' | 'loan' | '' = '';
+  panel: 'wallet' | 'category' | 'transaction' | 'transfer' | 'loan' | '' = '';
   walletForm = { name: '', type: 4, initialBalance: 0 as number | null, color: '#173f35' };
   categoryForm = { name: '', type: 2, icon: 'wallet', color: '#173f35' };
   transactionForm = { walletId: '', categoryId: '', description: '', amount: null as number | null, type: 2, date: '', notes: '' };
+  editingEntry: StatementEntry | null = null;
+  transferForm = { sourceWalletId: '', destinationWalletId: '', amount: null as number | null, description: '', date: '', notes: '' };
+  private transferRequestId = '';
   coupleName = '';
   inviteInput = '';
   readonly invitation = signal<{ token: string; expiresAt: string } | null>(null);
@@ -325,6 +339,8 @@ export class DuoShell {
   }
 
   private resetForms(): void {
+    this.editingEntry = null;
+    this.resetTransfer();
     this.walletForm = { name: '', type: 4, initialBalance: 0, color: '#173f35' };
     this.categoryForm = { name: '', type: 2, icon: 'wallet', color: '#173f35' };
     this.transactionForm = { walletId: '', categoryId: '', description: '', amount: null, type: 2, date: '', notes: '' };
@@ -337,19 +353,29 @@ export class DuoShell {
     this.clearCoupleSummary();
     this.tab = tab;
     this.panel = '';
+    this.editingEntry = null;
     this.eventForm = null;
     if (tab === 'couple') void this.reload();
   }
 
   openPanel(panel: typeof this.panel, type = 2): void {
     this.clearCoupleSummary();
+    this.editingEntry = null;
     this.panel = panel;
     this.tab = panel === 'loan' ? 'loans' : 'finance';
     if (panel === 'transaction') {
-      this.transactionForm.type = type;
-      this.transactionForm.categoryId = '';
-      this.transactionForm.walletId = this.dashboard()?.wallets[0]?.id ?? '';
+      this.transactionForm = { walletId: this.dashboard()?.wallets[0]?.id ?? '', categoryId: '', description: '', amount: null, type, date: '', notes: '' };
     }
+    if (panel === 'transfer' && !this.transferRequestId) {
+      const wallets = this.dashboard()?.wallets ?? [];
+      this.transferForm.sourceWalletId = wallets[0]?.id ?? '';
+      this.transferForm.destinationWalletId = wallets[1]?.id ?? '';
+    }
+  }
+
+  closePanel(): void {
+    this.panel = '';
+    this.editingEntry = null;
   }
 
   private validAmount(value: number | null, signed = false): value is number {
@@ -469,12 +495,72 @@ export class DuoShell {
   createTransaction(): void {
     const f = this.transactionForm;
     if (!f.walletId || !f.description.trim() || !this.validAmount(f.amount)) return this.invalid('Informe carteira, descrição e valor positivo com até duas casas decimais.');
-    void this.mutate(() => this.post('transactions', {
-      ...f, description: f.description.trim(), categoryId: f.categoryId || null, date: f.date || null
-    }), 'Movimentação registrada.', () => {
-      this.transactionForm = { walletId: '', categoryId: '', description: '', amount: null, type: 2, date: '', notes: '' };
-      this.panel = '';
-    });
+    const body = { ...f, description: f.description.trim(), categoryId: f.categoryId || null, date: f.date || null };
+    const entry = this.editingEntry;
+    void this.mutate(
+      () => entry
+        ? firstValueFrom(this.http.put('/api/transactions/' + entry.id, { ...body, expectedUpdatedAt: entry.updatedAt }, this.authHeaders()))
+        : this.post('transactions', body),
+      entry ? 'Movimentação atualizada.' : 'Movimentação registrada.',
+      () => {
+        this.transactionForm = { walletId: '', categoryId: '', description: '', amount: null, type: 2, date: '', notes: '' };
+        this.closePanel();
+      });
+  }
+
+  editTransaction(entry: StatementEntry): void {
+    if (!entry.canEdit || this.loading() || this.needsRefresh()) return;
+    this.openPanel('transaction', entry.type);
+    this.editingEntry = entry;
+    this.transactionForm = {
+      walletId: entry.walletId, categoryId: entry.categoryId ?? '',
+      description: entry.description, amount: entry.amount, type: entry.type,
+      date: entry.date, notes: entry.notes ?? ''
+    };
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  deleteTransaction(entry: StatementEntry): void {
+    if (!entry.canEdit || !window.confirm('Excluir esta movimentação? O saldo será recalculado.')) return;
+    const query = entry.updatedAt ? '?expectedUpdatedAt=' + encodeURIComponent(entry.updatedAt) : '';
+    void this.mutate(() => firstValueFrom(this.http.delete('/api/transactions/' + entry.id + query, this.authHeaders())),
+      'Movimentação excluída.', () => this.closePanel());
+  }
+
+  private resetTransfer(): void {
+    this.transferRequestId = '';
+    this.transferForm = { sourceWalletId: '', destinationWalletId: '', amount: null, description: '', date: '', notes: '' };
+  }
+
+  createTransfer(): void {
+    const f = this.transferForm;
+    if (!f.sourceWalletId || !f.destinationWalletId || f.sourceWalletId === f.destinationWalletId || !this.validAmount(f.amount)) {
+      return this.invalid('Selecione carteiras diferentes e informe um valor positivo.');
+    }
+    if (this.loading() || this.needsRefresh()) return;
+    if (!this.transferRequestId) {
+      if (!globalThis.crypto?.randomUUID) return this.invalid('Use uma conexão segura para registrar a transferência.');
+      this.transferRequestId = globalThis.crypto.randomUUID();
+    }
+    const requestId = this.transferRequestId;
+    void this.mutate(() => this.post('transactions/transfers', { ...f, date: f.date || null, requestId }),
+      'Transferência registrada. O saldo total não mudou.', () => {
+        this.resetTransfer();
+        this.closePanel();
+      });
+  }
+
+  startNewTransfer(): void {
+    if (this.transferRequestId && !window.confirm('Confira o extrato antes de iniciar outra transferência. Uma tentativa anterior pode ter sido registrada. Continuar?')) return;
+    this.resetTransfer();
+    this.openPanel('transfer');
+  }
+
+  cancelTransfer(entry: StatementEntry): void {
+    if (!entry.transferGroupId || ![8, 9].includes(entry.type)) return;
+    if (!window.confirm('Cancelar a transferência nas duas carteiras?')) return;
+    void this.mutate(() => firstValueFrom(this.http.delete('/api/transactions/transfers/' + entry.transferGroupId, this.authHeaders())),
+      'Transferência cancelada.', () => this.closePanel());
   }
 
   createInvite(): void {
@@ -552,8 +638,8 @@ export class DuoShell {
   }
 
   transactionSign(type: number): string {
-    if ([1, 5, 7].includes(type)) return '+';
-    if ([2, 4, 6].includes(type)) return '-';
+    if ([1, 5, 7, 9].includes(type)) return '+';
+    if ([2, 4, 6, 8].includes(type)) return '-';
     return '';
   }
 }

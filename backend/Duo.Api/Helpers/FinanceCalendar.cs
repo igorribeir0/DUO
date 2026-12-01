@@ -27,6 +27,9 @@ public static class FinanceCalendar
                 DateTime.UtcNow,
                 TimeZone));
 
+    public static DateOnly FromUtc(DateTime date) =>
+        DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(date, TimeZone));
+
     public static DateTime ToUtc(DateOnly date)
     {
         var local = date.ToDateTime(TimeOnly.MinValue);

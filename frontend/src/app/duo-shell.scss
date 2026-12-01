@@ -468,3 +468,19 @@ button:focus-visible, select:focus-visible, textarea:focus-visible { outline: 3p
 @media (max-width: 540px) {
   .shared-summary { grid-template-columns: 1fr; }
 }
+
+.entry-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 9px;
+}
+.entry-actions button {
+  font-size: 12px;
+  padding: 8px 10px;
+  min-height: 44px;
+}
+.entry-actions .expense {
+  color: #a03535;
+  background: #fff0f0;
+}

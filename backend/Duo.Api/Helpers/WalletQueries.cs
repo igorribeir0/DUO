@@ -28,10 +28,12 @@ public static class WalletQueries
                         t.IsConfirmed)
                     .Sum(t =>
                         t.Type == TransactionType.Income ||
+                        t.Type == TransactionType.TransferIn ||
                         t.Type == TransactionType.LoanReceived ||
                         t.Type == TransactionType.LoanRepaymentReceived
                             ? t.Amount
                             : t.Type == TransactionType.Expense ||
+                              t.Type == TransactionType.TransferOut ||
                               t.Type == TransactionType.LoanSent ||
                               t.Type == TransactionType.LoanRepaymentSent
                                 ? -t.Amount
