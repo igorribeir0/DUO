@@ -61,3 +61,23 @@ public record WalletResponse(
     string Currency,
     string Color
 );
+
+public class UpdateTransactionRequest : CreateTransactionRequest
+{
+    public DateTime? ExpectedUpdatedAt { get; set; }
+}
+
+public class CreateTransferRequest
+{
+    public Guid RequestId { get; set; }
+    public Guid SourceWalletId { get; set; }
+    public Guid DestinationWalletId { get; set; }
+    public decimal Amount { get; set; }
+    public DateOnly? Date { get; set; }
+
+    [StringLength(250)]
+    public string Description { get; set; } = "Transferencia entre carteiras";
+
+    [StringLength(1000)]
+    public string? Notes { get; set; }
+}
