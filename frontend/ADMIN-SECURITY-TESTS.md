@@ -22,3 +22,30 @@ Auditoria local em %LOCALAPPDATA%/DUO/admin-audit/events.jsonl, fora do Git e ww
 ## Requisitos de produção, ainda pendentes
 Admin separado do DUO público (origem distinta, Cloudflare Access/Zero Trust com allowlist de uma única identidade, preferir passkey/hardware key; validação server-side da assinatura/issuer/audience/exp do JWT do proxy e vinculação à identidade interna; origem direta Railway não pode contornar). Não basta esconder /admin, subdomínio, IP ou confiar em headers. Autenticação administrativa independente, MFA resistente a phishing, chave de recuperação protegida, gestão de sessões, segredo e rotação; nunca usar chave TOTP local em produção.
 Auditoria durável e segregada, logs append-only com retenção definida, alertas, rate limit distribuído, proteção XSS/CSP/CSRF quando aplicável, dependências atualizadas, controle de acesso a consultas por chamado e mínimo privilégio, conta DB de leitura para consultas, processo separado de suporte, revisões de autorização/IDOR, testes automatizados de segurança, backup e restore verificados, revisão independente. Consentimento/base legal, transparência, minimização e retenção LGPD; não guardar "tudo" indiscriminadamente. Nenhuma garantia de invulnerabilidade.
+
+## Account maintenance (local test database only)
+
+The maintenance endpoints are opt-in: from backend, run
+`dotnet user-secrets set "Duo:Admin:AllowAccountMaintenance" "true" --project Duo.Api`
+ONLY with an isolated database and a test mail recipient you control. Restart the API.
+Owner policy, five-minute administrative session, reason, target confirmation, audit
+and allowed-operation whitelist are checked on the server. No credentials are exposed.
+Self maintenance, inactive users and accounts with user 2FA are excluded.
+
+- Revoke sessions: log in as the test user in a different browser; revoke as owner,
+  check old JWT gets 401, then sign in again using the same password.
+- Unlock: create a lockout through test failures; unlock and verify failed count
+  and lockout end are cleared, without changing the password.
+- Require new password: email service must be ready and target email confirmed.
+  Old password and existing sessions must stop working after commit; user sets a
+  fresh password with the normal emailed token, replay fails, old password fails.
+  Do not use real customer accounts. If delivery fails after commit, account remains
+  in recovery-required state; resend the ordinary recovery link. Test the failure,
+  retry, audit and UI notification. No provider delivery guarantee.
+- Reject maintenance with feature flag off, missing owner token, wrong target
+  confirmation, invalid operation, owner as target, 2FA target, unavailable audit,
+  unverified email or unavailable mail on reset. Verify failed preconditions do
+  not change credentials. Concurrent writes must be rejected by Identity concurrency.
+- Disable the flag after tests. This is not a production admin control plane.
+  Review Identity behavior, concurrency, audit durability and user notifications
+  before production rollout. No build or integration test has been run by assistant.
