@@ -1,6 +1,7 @@
 ﻿using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using Duo.Api.Contracts.Auth;
+using Duo.Api.Helpers;
 using Duo.Infrastructure.Identity;
 using Microsoft.IdentityModel.Tokens;
 
@@ -36,6 +37,7 @@ public class JwtTokenService
 
         var claims = new List<Claim>
         {
+            new Claim(AccountSession.ClaimType, AccountSession.Version(user.SecurityStamp)),
             new Claim(
                 JwtRegisteredClaimNames.Sub,
                 user.DomainUserId.ToString()),

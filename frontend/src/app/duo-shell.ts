@@ -152,7 +152,15 @@ export class DuoShell {
   password = '';
   registerName = '';
   registering = false;
-  tab: 'home' | 'finance' | 'couple' | 'loans' = 'home';
+  accountAction: 'none' | 'forgot' | 'resend' | 'verify' | 'reset' = 'none';
+  readonly authOptions = signal<{ registrationAllowed: boolean; emailEnabled: boolean; requiresVerification: boolean } | null>(null);
+  private actionToken = '';
+  repeatPassword = '';
+  profileName = '';
+  currentPassword = '';
+  newPassword = '';
+  confirmNewPassword = '';
+  tab: 'home' | 'finance' | 'couple' | 'loans' | 'account' = 'home';
   financeView: 'statement' | 'wallets' | 'categories' = 'statement';
   loanView: 'active' | 'pending' | 'history' = 'active';
   loanScope: 'all' | 'current' | 'previous' = 'all';
@@ -233,6 +241,105 @@ export class DuoShell {
   readonly loading = signal(false);
   readonly error = signal('');
 
+  constructor() {
+    const params = new URLSearchParams(window.location.hash.slice(1));
+    const action = params.get('auth');
+    if (action === 'verify' || action === 'reset') {
+      this.email = params.get('email') ?? '';
+      this.actionToken = params.get('token') ?? '';
+      this.accountAction = action;
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    }
+    void this.loadAuthOptions();
+  }
+
+  reloadAccountOptions(): void { void this.loadAuthOptions(); }
+
+  private async loadAuthOptions(): Promise<void> {
+    try {
+      this.authOptions.set(await firstValueFrom(this.http.get<{ registrationAllowed: boolean; emailEnabled: boolean; requiresVerification: boolean }>('/api/auth/options')));
+    } catch {
+      this.authOptions.set(null);
+    }
+  }
+
+  get authTitle(): string {
+    if (this.accountAction === 'forgot') return 'Recuperar senha';
+    if (this.accountAction === 'resend') return 'Reenviar confirmação';
+    if (this.accountAction === 'verify') return 'Confirmar e-mail';
+    if (this.accountAction === 'reset') return 'Criar nova senha';
+    return this.registering ? 'Crie sua conta' : 'Bem-vindo ao DUO.';
+  }
+
+  openAuthAction(action: typeof this.accountAction): void {
+    if (this.loading()) return;
+    this.accountAction = action;
+    this.registering = false;
+    this.actionToken = '';
+    this.password = '';
+    this.repeatPassword = '';
+    this.error.set('');
+    this.notice.set('');
+  }
+
+  async submitAccountAction(): Promise<void> {
+    if (this.loading() || this.accountAction === 'none') return;
+    const action = this.accountAction;
+    const email = this.email.trim();
+    if (!email) return this.invalid('Informe seu e-mail.');
+    if (action === 'reset' && (this.password.length < 12 || this.password !== this.repeatPassword))
+      return this.invalid('Use pelo menos 12 caracteres e confirme a nova senha.');
+    if ((action === 'reset' || action === 'verify') && !this.actionToken)
+      return this.invalid('Abra um link válido recebido por e-mail.');
+    this.loading.set(true);
+    this.error.set('');
+    this.notice.set('');
+    try {
+      const path = { forgot: 'forgot-password', resend: 'resend-verification', verify: 'verify-email', reset: 'reset-password' }[action];
+      const body = action === 'verify' ? { email, token: this.actionToken, password: this.password }
+        : action === 'reset' ? { email, token: this.actionToken, newPassword: this.password } : { email };
+      await firstValueFrom(this.http.post('/api/auth/' + path, body));
+      this.accountAction = 'none';
+      this.actionToken = '';
+      this.notice.set(action === 'verify' ? 'E-mail confirmado! Entre na sua conta.'
+        : action === 'reset' ? 'Senha redefinida! Entre novamente.'
+        : 'Se o endereço for elegível, você receberá as instruções. Confira também o spam.');
+    } catch (error: unknown) {
+      this.error.set(this.message(error));
+    } finally {
+      this.password = '';
+      this.repeatPassword = '';
+      this.loading.set(false);
+    }
+  }
+
+  saveProfile(): void {
+    if (this.profileName.trim().length < 2) return this.invalid('Informe um nome válido.');
+    void this.mutate(() => firstValueFrom(this.http.put<{ name: string }>('/api/auth/profile',
+      { name: this.profileName.trim() }, this.authHeaders())), 'Perfil atualizado.', data => this.userName.set(data.name));
+  }
+
+  async changePassword(): Promise<void> {
+    if (this.loading()) return;
+    if (this.newPassword.length < 12 || this.newPassword !== this.confirmNewPassword || !this.currentPassword)
+      return this.invalid('Confira a senha atual e a confirmação da nova senha (mínimo 12 caracteres).');
+    this.loading.set(true);
+    this.error.set('');
+    this.notice.set('');
+    try {
+      await this.post('auth/change-password', { currentPassword: this.currentPassword, newPassword: this.newPassword });
+      this.logout();
+      this.notice.set('Senha alterada. Entre novamente.');
+    } catch (error: unknown) {
+      this.handleFailure(error);
+    } finally {
+      this.currentPassword = '';
+      this.newPassword = '';
+      this.confirmNewPassword = '';
+      this.loading.set(false);
+    }
+  }
+
   private authHeaders() {
     return { headers: new HttpHeaders({ Authorization: 'Bearer ' + this.accessToken }) };
   }
@@ -306,7 +413,7 @@ export class DuoShell {
   private message(error: unknown): string {
     if (error instanceof HttpErrorResponse) {
       if (error.status === 401) return 'E-mail, senha ou sessão inválida. Entre novamente.';
-      if (error.status === 403) return error.error?.message === 'Cadastro fechado durante o piloto.' ? 'Cadastro fechado durante o piloto.' : 'Você não tem permissão para esta operação.';
+      if (error.status === 403) return error.error?.code === 'EMAIL_NOT_VERIFIED' ? 'Confirme seu e-mail para entrar. Você pode reenviar a confirmação.' : error.error?.message === 'Cadastro fechado durante o piloto.' ? 'Cadastro fechado durante o piloto.' : 'Você não tem permissão para esta operação.';
       if (error.status === 429) return 'Muitas tentativas. Tente novamente em instantes.';
       if (error.status === 0 || error.status >= 500) return 'Não foi possível confirmar a operação. Consulte os dados antes de tentar novamente.';
       const body = error.error;
@@ -348,7 +455,9 @@ export class DuoShell {
       }, ttl);
     } catch (error: unknown) {
       if (session === this.session) {
+        const email = this.email;
         this.logout();
+        this.email = email;
         this.error.set(this.message(error));
       }
     } finally {
@@ -358,26 +467,32 @@ export class DuoShell {
   }
 
   async register(): Promise<void> {
-    if (this.loading()) return;
+    if (this.loading() || !this.authOptions()?.registrationAllowed) return;
+    if (this.password !== this.repeatPassword) return this.invalid('As senhas precisam ser iguais.');
     this.loading.set(true);
     this.error.set('');
     this.notice.set('');
     try {
-      await firstValueFrom(this.http.post('/api/auth/register', {
+      const result = await firstValueFrom(this.http.post<{ requiresVerification: boolean }>('/api/auth/register', {
         name: this.registerName.trim(), email: this.email.trim(), password: this.password
       }));
       this.registering = false;
       this.registerName = '';
-      this.notice.set('Conta criada! Entre com seu e-mail e senha.');
+      this.notice.set(result.requiresVerification ? 'Confira seu e-mail e o spam para confirmar a conta. Se necessário, reenvie a confirmação.' : 'Conta criada! Entre com seu e-mail e senha.');
     } catch (error: unknown) {
       this.error.set(this.message(error));
     } finally {
       this.password = '';
+      this.repeatPassword = '';
       this.loading.set(false);
     }
   }
 
   toggleRegister(): void {
+    if (!this.registering && !this.authOptions()?.registrationAllowed) return;
+    this.accountAction = 'none';
+    this.actionToken = '';
+    this.repeatPassword = '';
     this.registering = !this.registering;
     this.error.set('');
     this.notice.set('');
@@ -393,6 +508,13 @@ export class DuoShell {
     this.password = '';
     this.registerName = '';
     this.registering = false;
+    this.accountAction = 'none';
+    this.actionToken = '';
+    this.repeatPassword = '';
+    this.profileName = '';
+    this.currentPassword = '';
+    this.newPassword = '';
+    this.confirmNewPassword = '';
     this.userName.set('');
     this.dashboard.set(null);
     this.couple.set(null);
@@ -488,6 +610,10 @@ export class DuoShell {
     this.adjustmentForm = null;
     this.postingForm = null;
     this.eventForm = null;
+    if (tab === 'account') this.profileName = this.userName();
+    this.currentPassword = '';
+    this.newPassword = '';
+    this.confirmNewPassword = '';
     if (tab === 'couple') void this.reload();
   }
 
