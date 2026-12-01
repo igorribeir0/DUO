@@ -63,6 +63,7 @@
         <button [class.active]="financeView === 'statement'" [attr.aria-current]="financeView === 'statement' ? 'page' : null" [disabled]="loading()" (click)="selectFinance('statement')">Extrato</button>
         <button [class.active]="financeView === 'wallets'" [attr.aria-current]="financeView === 'wallets' ? 'page' : null" [disabled]="loading()" (click)="selectFinance('wallets')">Carteiras</button>
         <button [class.active]="financeView === 'categories'" [attr.aria-current]="financeView === 'categories' ? 'page' : null" [disabled]="loading()" (click)="selectFinance('categories')">Categorias</button>
+        <button [disabled]="loading()" (click)="selectTab('cards')">Cartões</button>
       </nav>
     }
 
@@ -730,6 +731,95 @@
       }
     </section>
 
+    }
+
+    @if (tab === 'cards') {
+      <section class="section">
+        <div class="item-heading"><h1 class="page-title">Cartões de crédito</h1><button class="secondary" [disabled]="loading()" (click)="selectTab('finance')">Finanças</button></div>
+        <p class="hint">Controle manual em reais. As compras comprometem o limite; somente a fatura paga movimenta a carteira e entra nas despesas do mês de pagamento.</p>
+        <div class="editor">
+          <details [open]="creditCards().length === 0">
+            <summary>Novo cartão</summary>
+            <form #cf="ngForm" (ngSubmit)="createCreditCard()">
+              <label for="cardName">Apelido do cartão</label>
+              <input id="cardName" name="cardName" [(ngModel)]="cardForm.name" required maxlength="100" placeholder="Ex.: Nubank">
+              <label for="creditLimit">Limite total (R$)</label>
+              <input id="creditLimit" name="creditLimit" type="number" [(ngModel)]="cardForm.creditLimit" required min="0.01" step="0.01">
+              <label for="dueDay">Dia do vencimento</label>
+              <input id="dueDay" name="dueDay" type="number" [(ngModel)]="cardForm.dueDay" required min="1" max="31" step="1">
+              <button class="primary" [disabled]="cf.invalid || loading() || needsRefresh()">Cadastrar cartão</button>
+            </form>
+          </details>
+        </div>
+        @if (creditCards().length) {
+          <label for="selectedCard">Meu cartão</label>
+          <select id="selectedCard" [ngModel]="selectedCardId" (ngModelChange)="selectCard($event)" [disabled]="loading()">
+            @for (card of creditCards(); track card.id) { <option [value]="card.id">{{ card.name }}</option> }
+          </select>
+        }
+        @if (selectedCard; as card) {
+          <article class="balance-card">
+            <small>{{ card.name }} · vence dia {{ card.dueDay }}</small>
+            <h2>{{ card.available | currency:'BRL' }}</h2>
+            <small>Limite disponível</small>
+            <div class="balance-details"><div><small>Limite total</small><strong>{{ card.creditLimit | currency:'BRL' }}</strong></div>
+              <div><small>Comprometido</small><strong>{{ card.outstanding | currency:'BRL' }}</strong></div></div>
+          </article>
+          <div class="editor">
+            <details>
+              <summary>Registrar compra</summary>
+              <form #cpf="ngForm" (ngSubmit)="createCardPurchase()">
+                <label for="cardDescription">Descrição</label>
+                <input id="cardDescription" name="cardDescription" [(ngModel)]="purchaseForm.description" required maxlength="250">
+                <label for="cardAmount">Valor total (R$)</label>
+                <input id="cardAmount" name="cardAmount" type="number" [(ngModel)]="purchaseForm.amount" required min="0.01" step="0.01">
+                <label for="cardInstallments">Quantidade de parcelas (1 a 36)</label>
+                <input id="cardInstallments" name="cardInstallments" type="number" [(ngModel)]="purchaseForm.installments" required min="1" max="36" step="1">
+                <label for="cardDate">Data da compra</label>
+                <input id="cardDate" name="cardDate" type="date" [(ngModel)]="purchaseForm.purchaseDate" required>
+                <label for="firstBillMonth">Mês da primeira fatura (AAAA-MM)</label>
+                <input id="firstBillMonth" name="firstBillMonth" type="month" [(ngModel)]="purchaseForm.firstBillMonth" required placeholder="2026-12">
+                <p class="hint">Confira a fatura no aplicativo do banco e informe o primeiro mês. O DUO distribui as parcelas seguintes automaticamente, sem juros adicionais. Não informe dados do cartão.</p>
+                <button class="primary" [disabled]="cpf.invalid || loading() || needsRefresh()">Registrar compra</button>
+              </form>
+            </details>
+          </div>
+          <h3>Faturas</h3>
+          <label for="billWallet">Carteira usada para pagar a fatura</label>
+          <select id="billWallet" [(ngModel)]="billWalletId" [disabled]="loading()">
+            <option value="">Selecione uma carteira</option>
+            @for (wallet of data.wallets; track wallet.id) { <option [value]="wallet.id">{{ wallet.name }}</option> }
+          </select>
+          @for (bill of card.bills; track bill.month) {
+            <article class="item">
+              <div class="item-content"><strong>{{ bill.month.slice(0, 7) }} · {{ bill.amount | currency:'BRL' }}</strong>
+                <small>Vencimento: {{ bill.dueDate }} · {{ bill.isPaid ? 'Paga' : 'Em aberto' }}</small></div>
+              @if (bill.isPaid) {
+                <button class="secondary" [disabled]="loading() || needsRefresh()" (click)="cancelCardPayment(bill)">Corrigir pagamento</button>
+              } @else {
+                <button class="secondary" [disabled]="loading() || needsRefresh() || !billWalletId" (click)="payCardBill(bill)">Registrar pagamento integral</button>
+              }
+            </article>
+          } @empty { <p class="empty">Nenhuma fatura registrada.</p> }
+          <h3>Compras</h3>
+          @for (purchase of cardPurchases(); track purchase.id) {
+            <article class="loan-card">
+              <details>
+                <summary>{{ purchase.description }} · {{ purchase.amount | currency:'BRL' }}</summary>
+                <p class="hint">{{ purchase.purchaseDate }} · {{ purchase.isCancelled ? 'Cancelada' : 'Registrada' }}</p>
+                @for (installment of purchase.installments; track installment.number) {
+                  <div class="item"><small>{{ installment.number }}/{{ purchase.installments.length }} · {{ installment.billMonth.slice(0, 7) }}</small>
+                    <strong>{{ installment.amount | currency:'BRL' }}</strong><small>{{ purchase.isCancelled ? 'Cancelada' : installment.isPaid ? 'Paga' : 'Em aberto' }}</small></div>
+                }
+                @if (canCancelCardPurchase(purchase)) {
+                  <button class="secondary" [disabled]="loading() || needsRefresh()" (click)="cancelCardPurchase(purchase)">Cancelar registro</button>
+                }
+              </details>
+            </article>
+          } @empty { <p class="empty">Nenhuma compra registrada.</p> }
+        }
+        <button class="secondary" [disabled]="loading() || needsRefresh()" (click)="clearCardRequest()">Limpar formulários após conferir os registros</button>
+      </section>
     }
 
     @if (tab === 'account') {
