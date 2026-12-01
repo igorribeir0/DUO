@@ -66,7 +66,7 @@ public class LoansController : ControllerBase
                 message = "Voce precisa possuir um casal vinculado."
             });
 
-        if (request.ExpectedCoupleId.HasValue && request.ExpectedCoupleId != coupleId)
+        if (request.ExpectedCoupleId != coupleId)
             return Conflict(new { message = "Vinculo alterado. Atualize antes de emprestar." });
 
         var partnerId = await _context.CoupleMembers
