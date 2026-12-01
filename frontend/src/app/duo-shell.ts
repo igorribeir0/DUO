@@ -67,6 +67,7 @@ interface Dashboard {
 }
 
 interface Couple {
+  coupleId?: string;
   hasCouple: boolean;
   isLinked?: boolean;
   name?: string;
@@ -121,6 +122,10 @@ interface LoanItem {
 
 interface Loan {
   id: string;
+  coupleId: string;
+  coupleName: string | null;
+  isFormerCouple: boolean;
+  coupleEndedAt: string | null;
   updatedAt: string | null;
   description: string;
   status: string;
@@ -150,6 +155,8 @@ export class DuoShell {
   tab: 'home' | 'finance' | 'couple' | 'loans' = 'home';
   financeView: 'statement' | 'wallets' | 'categories' = 'statement';
   loanView: 'active' | 'pending' | 'history' = 'active';
+  loanScope: 'all' | 'current' | 'previous' = 'all';
+  private loanDraftCoupleId = '';
   panel: 'wallet' | 'category' | 'transaction' | 'transfer' | 'loan' | '' = '';
   walletForm = { name: '', type: 4, initialBalance: 0 as number | null, color: '#173f35' };
   categoryForm = { name: '', type: 2, icon: 'wallet', color: '#173f35' };
@@ -234,22 +241,35 @@ export class DuoShell {
     this.clearCoupleSummary();
     const session = this.session;
     const options = this.authHeaders();
-    const [dashboard, couple, loanData, categories, statement, allWallets, postings] = await Promise.all([
+    const [dashboard, couple, loanData, categories, statement, allWallets, postings, previousLoans, previousPostings] = await Promise.all([
       firstValueFrom(this.http.get<Dashboard>('/api/dashboard', options)),
       firstValueFrom(this.http.get<Couple>('/api/couples/me', options)),
-      firstValueFrom(this.http.get<{ loans: Loan[] }>('/api/loans?pageSize=100', options)),
+      firstValueFrom(this.http.get<{ loans: Loan[] }>('/api/loans?pageSize=100&scope=current', options)),
       firstValueFrom(this.http.get<Category[]>('/api/categories', options)),
       this.fetchStatement(1),
       firstValueFrom(this.http.get<Wallet[]>('/api/wallets?includeArchived=true', options)),
-      firstValueFrom(this.http.get<{ loanId: string; sourceId: string; repayment: boolean; walletId: string; walletName: string; isConfirmed: boolean; updatedAt: string | null; notes: string | null }[]>('/api/loans/wallet-postings', options))
+      firstValueFrom(this.http.get<{ loanId: string; sourceId: string; repayment: boolean; walletId: string; walletName: string; isConfirmed: boolean; updatedAt: string | null; notes: string | null }[]>('/api/loans/wallet-postings?scope=current', options)),
+      firstValueFrom(this.http.get<{ loans: Loan[] }>('/api/loans?pageSize=100&scope=previous', options)),
+      firstValueFrom(this.http.get<{ loanId: string; sourceId: string; repayment: boolean; walletId: string; walletName: string; isConfirmed: boolean; updatedAt: string | null; notes: string | null }[]>('/api/loans/wallet-postings?scope=previous', options))
     ]);
     if (session !== this.session) return;
     this.dashboard.set(dashboard);
+    if (this.couple()?.coupleId !== couple.coupleId) {
+      this.invitation.set(null);
+      if (this.panel === 'loan') this.closePanel();
+      this.confirmingLoanId = '';
+      this.confirmWalletId = '';
+      this.eventForm = null;
+      this.postingForm = null;
+      this.loanDraftCoupleId = '';
+      this.loanForm = { description: '', notes: '', dueDate: '', sourceWalletId: '', items: [{ description: '', amount: null }] };
+      this.loanRequestId = '';
+    }
     this.couple.set(couple);
-    this.loans.set(loanData.loans);
+    this.loans.set([...new Map([...loanData.loans, ...previousLoans.loans].map(loan => [loan.id, loan])).values()]);
     this.categories.set(categories);
     this.allWallets.set(allWallets);
-    this.loanPostings.set(postings);
+    this.loanPostings.set([...postings, ...previousPostings]);
     this.statement.set(statement);
     this.statementMonth = statement.month;
     this.privacy = { ...(couple.privacy ?? { shareBalance: false, shareIncome: false, shareExpenses: false }) };
@@ -395,6 +415,8 @@ export class DuoShell {
     this.tab = 'home';
     this.financeView = 'statement';
     this.loanView = 'active';
+    this.loanScope = 'all';
+    this.loanDraftCoupleId = '';
     this.panel = '';
     this.coupleName = '';
     this.inviteInput = '';
@@ -427,8 +449,16 @@ export class DuoShell {
     this.postingForm = null;
   }
 
+  selectLoanScope(scope: typeof this.loanScope): void {
+    if (this.loading()) return;
+    this.loanScope = scope;
+    this.selectLoanView(this.loanView);
+  }
+
   get visibleLoans(): Loan[] {
     return this.loans().filter(loan => {
+      if (this.loanScope === 'current' && loan.isFormerCouple) return false;
+      if (this.loanScope === 'previous' && !loan.isFormerCouple) return false;
       if (this.loanView === 'pending') return loan.status === 'PendingConfirmation';
       if (this.loanView === 'history') return ['Settled', 'Rejected', 'Cancelled'].includes(loan.status);
       return ['Open', 'PartiallySettled'].includes(loan.status);
@@ -441,6 +471,7 @@ export class DuoShell {
 
   showLoans(view: typeof this.loanView = 'active'): void {
     this.selectTab('loans');
+    this.loanScope = 'all';
     this.selectLoanView(view);
   }
 
@@ -463,6 +494,15 @@ export class DuoShell {
     this.editingEntry = null;
     this.editingWallet = null;
     this.adjustmentForm = null;
+    if (panel === 'loan') {
+      const coupleId = this.couple()?.coupleId;
+      if (!this.couple()?.isLinked || !coupleId) return this.invalid('Vincule um casal antes de emprestar.');
+      if (this.loanDraftCoupleId !== coupleId) {
+        this.loanForm = { description: '', notes: '', dueDate: '', sourceWalletId: '', items: [{ description: '', amount: null }] };
+        this.loanRequestId = '';
+      }
+      this.loanDraftCoupleId = coupleId;
+    }
     if (panel === 'wallet') this.walletForm = { name: '', type: 4, initialBalance: 0, color: '#173f35' };
     this.panel = panel;
     this.tab = panel === 'loan' ? 'loans' : 'finance';
@@ -776,11 +816,33 @@ export class DuoShell {
 
   cancelInvite(): void {
     if (!window.confirm('Cancelar este convite?')) return;
-    void this.mutate(() => this.post('couples/cancel'), 'Convite cancelado.', () => this.invitation.set(null));
+    const id = this.couple()?.coupleId;
+    if (!id) return this.invalid('Atualize o vínculo.');
+    void this.mutate(() => this.post('couples/cancel?coupleId=' + encodeURIComponent(id)), 'Convite cancelado.', () => this.invitation.set(null));
+  }
+
+  endCouple(): void {
+    const id = this.couple()?.coupleId;
+    if (!id || this.loading() || this.needsRefresh()) return;
+    if (!window.confirm('Encerrar o vínculo para os dois integrantes? O compartilhamento será desativado e cada pessoa poderá criar outro vínculo. Os empréstimos e saldos existentes serão preservados.')) return;
+    this.clearCoupleSummary();
+    void this.mutate(() => this.post('couples/' + encodeURIComponent(id) + '/end'), 'Vínculo encerrado. Você pode criar ou aceitar outro convite.', () => {
+      this.couple.set(null);
+      this.privacy = { shareBalance: false, shareIncome: false, shareExpenses: false };
+      this.invitation.set(null);
+      this.inviteInput = '';
+      this.coupleName = '';
+      this.loanDraftCoupleId = '';
+      this.loanRequestId = '';
+      this.loanForm = { description: '', notes: '', dueDate: '', sourceWalletId: '', items: [{ description: '', amount: null }] };
+      this.clearCoupleSummary();
+    });
   }
 
   savePrivacy(): void {
-    void this.mutate(() => firstValueFrom(this.http.put('/api/couples/privacy', this.privacy, this.authHeaders())), 'Preferências de privacidade salvas.');
+    const id = this.couple()?.coupleId;
+    if (!id) return this.invalid('Atualize o vínculo.');
+    void this.mutate(() => firstValueFrom(this.http.put('/api/couples/privacy', { ...this.privacy, coupleId: id }, this.authHeaders())), 'Preferências de privacidade salvas.');
   }
 
   addLoanItem(): void {
@@ -793,6 +855,7 @@ export class DuoShell {
 
   createLoan(): void {
     const f = this.loanForm;
+    if (!this.loanDraftCoupleId || !this.couple()?.isLinked || this.loanDraftCoupleId !== this.couple()?.coupleId) return this.invalid('O vínculo mudou. Abra um novo empréstimo.');
     if (!f.description.trim() || !f.items.length || f.items.some(i => !i.description.trim() || !this.validAmount(i.amount))) return this.invalid('Informe a descrição e valores positivos para todos os itens.');
     if (!f.sourceWalletId) return this.invalid('Selecione a origem do dinheiro ou somente registrar a dívida.');
     if (this.loading() || this.needsRefresh()) return;
@@ -802,10 +865,11 @@ export class DuoShell {
     }
     const sourceWalletId = f.sourceWalletId === 'none' ? null : f.sourceWalletId;
     if (sourceWalletId && !window.confirm('Confirmar que o dinheiro realmente saiu da carteira e ainda não foi registrado?')) return;
-    void this.mutate(() => this.post('loans', { ...f, dueDate: f.dueDate || null, sourceWalletId, requestId: this.loanRequestId }), 'Empréstimo enviado para confirmação.', () => {
+    void this.mutate(() => this.post('loans', { ...f, dueDate: f.dueDate || null, sourceWalletId, requestId: this.loanRequestId, expectedCoupleId: this.loanDraftCoupleId }), 'Empréstimo enviado para confirmação.', () => {
       this.loanRequestId = '';
       this.loanForm = { description: '', notes: '', dueDate: '', sourceWalletId: '', items: [{ description: '', amount: null }] };
       this.loanView = 'pending';
+      this.loanScope = 'current';
       this.closePanel();
     });
   }
