@@ -223,6 +223,7 @@ export class DuoShell {
 
   readonly balanceHidden = signal(false);
   readonly userName = signal('');
+  readonly myUserId = signal('');
 
   toggleBalance(): void {
     this.balanceHidden.update(value => !value);
@@ -613,6 +614,7 @@ export class DuoShell {
       await this.refresh();
       if (session !== this.session) return;
       this.userName.set(auth.name);
+      this.myUserId.set(auth.userId);
       await this.discoverAdmin(session);
       if (session !== this.session) return;
       const ttl = Date.parse(auth.expiresAt) - Date.now();
@@ -691,6 +693,7 @@ export class DuoShell {
     this.confirmNewPassword = '';
     this.exportPassword = '';
     this.userName.set('');
+    this.myUserId.set('');
     this.dashboard.set(null);
     this.couple.set(null);
     this.clearCoupleSummary();
