@@ -599,7 +599,8 @@ export class DuoShell {
 
   startPosting(loan: Loan, sourceId: string, amount: number, repayment: boolean): void {
     this.postingForm = { loanId: loan.id, sourceId, repayment, amount,
-      incoming: repayment ? loan.isLender : !loan.isLender, walletId: this.dashboard()?.wallets[0]?.id ?? '' };
+      incoming: repayment ? loan.isLender : !loan.isLender, walletId: '' };
+    window.requestAnimationFrame(() => document.getElementById('postingWallet' + loan.id)?.scrollIntoView({ block: 'center' }));
   }
 
   savePosting(): void {
