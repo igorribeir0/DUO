@@ -42,8 +42,15 @@ public class AuthController : ControllerBase
     [AllowAnonymous]
     [EnableRateLimiting("auth")]
     public async Task<IActionResult> Register(
-        RegisterRequest request)
+        RegisterRequest request,
+        [FromServices] IConfiguration configuration,
+        [FromServices] IWebHostEnvironment environment)
     {
+        // Pilot access: allow local provisioning, but disable public self-registration by default.
+        if (!configuration.GetValue("Duo:AllowRegistration", environment.IsDevelopment()))
+        {
+            return StatusCode(403, new { message = "Cadastro fechado durante o piloto." });
+        }
         var email = request.Email.Trim();
         var name = request.Name.Trim();
 
