@@ -830,6 +830,7 @@
         }
         <div class="editor">
           <h3>Perfil</h3>
+          <p class="hint">Identificador da sua conta: {{ myUserId() }}</p>
           <form #profileForm="ngForm" (ngSubmit)="saveProfile()">
             <label for="profileName">Seu nome</label>
             <input id="profileName" name="profileName" [(ngModel)]="profileName" autocomplete="name" minlength="2" maxlength="150" required>
