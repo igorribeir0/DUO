@@ -1,0 +1,367 @@
+:host {
+  display: block;
+}
+
+.app {
+  max-width: 760px;
+  margin: auto;
+  padding: 24px;
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 36px;
+}
+
+.brand {
+  font-size: 40px;
+  font-weight: 800;
+  letter-spacing: -3px;
+  color: #173f35;
+
+  span {
+    color: #66b995;
+  }
+
+  &.large {
+    font-size: 80px;
+    text-align: center;
+    margin-bottom: 30px;
+  }
+}
+
+.greeting {
+  margin-bottom: 25px;
+
+  small {
+    color: #648278;
+    letter-spacing: 2px;
+    font-weight: 700;
+  }
+
+  h1 {
+    font-size: 30px;
+    margin: 12px 0;
+  }
+
+  p {
+    color: #78867f;
+  }
+}
+
+.balance-card {
+  padding: 28px;
+  border-radius: 28px;
+  color: white;
+  background: linear-gradient(135deg, #173f35, #28644f);
+
+  h2 {
+    font-size: clamp(32px, 7vw, 46px);
+    margin: 14px 0 28px;
+    letter-spacing: -1px;
+  }
+
+  small {
+    color: #b7d9ca;
+  }
+}
+
+.balance-details {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  padding-top: 20px;
+  border-top: 1px solid #ffffff30;
+
+  small {
+    display: block;
+    margin-bottom: 8px;
+  }
+
+  strong {
+    font-size: 18px;
+  }
+}
+
+.section {
+  margin-top: 34px;
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: white;
+  border: 1px solid #e4ebe6;
+  padding: 16px;
+  border-radius: 18px;
+  margin-bottom: 10px;
+}
+
+.item-content {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+
+  small {
+    display: block;
+    color: #78867f;
+    margin-top: 5px;
+  }
+}
+
+.wallet-icon,
+.transaction-icon {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  flex-shrink: 0;
+  border-radius: 14px;
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.wallet-icon {
+  color: white;
+}
+
+.transaction-icon {
+  color: #28644f;
+  background: #e7f1ea;
+}
+
+.income {
+  color: #257455;
+}
+
+.expense {
+  color: #b75353;
+}
+
+.couple-card {
+  background: #e2eee5;
+  border-radius: 24px;
+  padding: 24px;
+
+  small {
+    color: #648278;
+    letter-spacing: 2px;
+    font-weight: 700;
+  }
+
+  p {
+    color: #648278;
+  }
+}
+
+.loan-card {
+  background: white;
+  border: 1px solid #e4ebe6;
+  border-radius: 24px;
+  padding: 24px;
+  margin-bottom: 16px;
+}
+
+.status {
+  font-size: 12px;
+  background: #e7f1ea;
+  color: #28644f;
+  padding: 7px 10px;
+  border-radius: 20px;
+}
+
+.loan-value {
+  margin: 24px 0;
+  font-size: 34px;
+  font-weight: 800;
+  color: #173f35;
+}
+
+.progress {
+  height: 8px;
+  background: #e9eeeb;
+  border-radius: 100px;
+  overflow: hidden;
+
+  span {
+    height: 100%;
+    display: block;
+    background: #66b995;
+  }
+}
+
+.loan-details {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin-top: 20px;
+
+  small {
+    display: block;
+    color: #78867f;
+    margin-bottom: 8px;
+  }
+
+  strong {
+    font-size: 14px;
+  }
+}
+
+.loan-items {
+  margin-top: 24px;
+  border-top: 1px solid #e4ebe6;
+  padding-top: 18px;
+
+  summary {
+    cursor: pointer;
+    font-size: 14px;
+    font-weight: 700;
+  }
+}
+
+.loan-item {
+  border-bottom: 1px solid #e4ebe6;
+  padding: 18px 0;
+
+  small {
+    color: #78867f;
+  }
+}
+
+.item-heading {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 7px;
+}
+
+.history {
+  display: grid;
+  gap: 5px;
+  background: #f3f6f3;
+  padding: 12px;
+  border-radius: 12px;
+  margin-top: 10px;
+}
+
+.login-screen {
+  min-height: calc(100dvh - 48px);
+  display: grid;
+  place-items: center;
+}
+
+.login-card {
+  width: 100%;
+  max-width: 420px;
+  padding: 32px;
+  background: white;
+  border-radius: 32px;
+  border: 1px solid #e4ebe6;
+  box-shadow: 0 20px 60px #173f3510;
+}
+
+.login-intro {
+  text-align: center;
+  margin-bottom: 32px;
+
+  h1 {
+    font-size: 26px;
+    letter-spacing: -1px;
+  }
+
+  p {
+    color: #78867f;
+    line-height: 1.6;
+  }
+}
+
+form {
+  display: flex;
+  flex-direction: column;
+
+  label {
+    margin-bottom: 9px;
+    font-size: 14px;
+    font-weight: 700;
+  }
+
+  input {
+    width: 100%;
+    padding: 16px;
+    font-size: 16px;
+    background: #f7f9f7;
+    border: 1px solid #dfe8e2;
+    border-radius: 14px;
+    margin-bottom: 20px;
+    outline-color: #66b995;
+  }
+}
+
+button {
+  cursor: pointer;
+  border: 0;
+  font-weight: 700;
+}
+
+.primary {
+  padding: 17px;
+  background: #173f35;
+  color: white;
+  border-radius: 15px;
+  font-size: 16px;
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+}
+
+.secondary {
+  background: #e5eee8;
+  color: #173f35;
+  padding: 12px 20px;
+  border-radius: 12px;
+}
+
+.empty {
+  color: #78867f;
+}
+
+.error {
+  color: #b75353;
+  font-size: 14px;
+}
+
+footer {
+  color: #78867f;
+  text-align: center;
+  font-size: 12px;
+  margin-top: 32px;
+}
+
+@media (max-width: 480px) {
+  .app {
+    padding: 18px;
+  }
+
+  .login-card {
+    padding: 24px;
+  }
+
+  .balance-card {
+    padding: 24px;
+  }
+
+  .item {
+    font-size: 13px;
+    padding: 12px;
+    gap: 8px;
+  }
+
+  .loan-details strong {
+    font-size: 12px;
+  }
+}

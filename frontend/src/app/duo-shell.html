@@ -1,0 +1,265 @@
+<main class="app">
+
+  @if (dashboard(); as data) {
+
+    <header class="topbar">
+      <div class="brand">duo<span>.</span></div>
+      <button class="secondary" (click)="logout()">
+        Sair
+      </button>
+    </header>
+
+    <section class="greeting">
+      <small>MINHA VIDA FINANCEIRA</small>
+      <h1>Olá, {{ userName() }}!</h1>
+      <p>Cuide do presente. Construa o futuro.</p>
+    </section>
+
+    <section class="balance-card">
+      <small>Saldo disponível</small>
+      <h2>{{ data.totalBalance | currency:'BRL' }}</h2>
+
+      <div class="balance-details">
+        <div>
+          <small>Receitas do mês</small>
+          <strong>{{ data.income | currency:'BRL' }}</strong>
+        </div>
+
+        <div>
+          <small>Despesas do mês</small>
+          <strong>{{ data.expenses | currency:'BRL' }}</strong>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <h3>Minhas carteiras</h3>
+
+      @for (wallet of data.wallets; track wallet.id) {
+        <article class="item">
+          <span
+            class="wallet-icon"
+            [style.backgroundColor]="wallet.color">
+            $
+          </span>
+
+          <div class="item-content">
+            <strong>{{ wallet.name }}</strong>
+            <small>Carteira individual</small>
+          </div>
+
+          <strong>{{ wallet.balance | currency:'BRL' }}</strong>
+        </article>
+      } @empty {
+        <p class="empty">Nenhuma carteira cadastrada.</p>
+      }
+    </section>
+
+    <section class="section">
+      <h3>Movimentações recentes</h3>
+
+      @for (
+        transaction of data.recentTransactions;
+        track transaction.id
+      ) {
+        <article class="item">
+          <span class="transaction-icon">
+            {{ transactionSign(transaction.type) }}
+          </span>
+
+          <div class="item-content">
+            <strong>{{ transaction.description }}</strong>
+            <small>
+              {{ transaction.walletName }}
+              ·
+              {{ transaction.transactionDate | date:'dd/MM' }}
+            </small>
+          </div>
+
+          <strong
+            [class.income]="transactionSign(transaction.type) === '+'"
+            [class.expense]="transactionSign(transaction.type) === '-'">
+            {{ transactionSign(transaction.type) }}
+            {{ transaction.amount | currency:'BRL' }}
+          </strong>
+        </article>
+      } @empty {
+        <p class="empty">Nenhuma movimentação encontrada.</p>
+      }
+    </section>
+
+    <section class="section">
+      <h3>Nosso espaço</h3>
+
+      <article class="couple-card">
+        <small>VIDA A DOIS</small>
+
+        @if (couple()?.isLinked) {
+          <h2>{{ couple()?.name }}</h2>
+          <p>Contas vinculadas com privacidade.</p>
+        } @else {
+          <h2>Modo casal</h2>
+          <p>
+            {{ couple()?.status === 'PendingInvitation'
+              ? 'Aguardando aceitação do convite.'
+              : 'Nenhum relacionamento vinculado.' }}
+          </p>
+        }
+      </article>
+    </section>
+
+    <section class="section">
+      <h3>Empréstimos</h3>
+
+      @for (loan of loans(); track loan.id) {
+        <article class="loan-card">
+
+          <small>
+            {{ loan.isLender ? 'Credor' : 'Devedor' }}
+          </small>
+
+          <h3>{{ loan.description }}</h3>
+          <span class="status">
+            {{ loanStatus(loan.status) }}
+          </span>
+
+          <div class="loan-value">
+            @if (
+              loan.status === 'Rejected' ||
+              loan.status === 'Cancelled'
+            ) {
+              {{ 0 | currency:'BRL' }}
+            } @else {
+              {{ loan.outstandingAmount | currency:'BRL' }}
+            }
+          </div>
+
+          <div class="progress">
+            <span
+              [style.width.%]="loan.originalAmount > 0
+                ? (loan.repaidAmount + loan.forgivenAmount)
+                  / loan.originalAmount * 100
+                : 0">
+            </span>
+          </div>
+
+          <div class="loan-details">
+            <div>
+              <small>Original</small>
+              <strong>{{ loan.originalAmount | currency:'BRL' }}</strong>
+            </div>
+            <div>
+              <small>Devolvido</small>
+              <strong>{{ loan.repaidAmount | currency:'BRL' }}</strong>
+            </div>
+            <div>
+              <small>Perdoado</small>
+              <strong>{{ loan.forgivenAmount | currency:'BRL' }}</strong>
+            </div>
+          </div>
+
+          <details class="loan-items">
+            <summary>Ver itens e histórico</summary>
+
+            @for (item of loan.items; track item.id) {
+              <div class="loan-item">
+                <div class="item-heading">
+                  <strong>{{ item.description }}</strong>
+                  <strong>
+                    {{ item.outstandingAmount | currency:'BRL' }}
+                  </strong>
+                </div>
+
+                <small>
+                  {{ item.isSettled ? 'Quitado' : 'Pendente' }}
+                  · Original: {{ item.amount | currency:'BRL' }}
+                </small>
+
+                @for (event of item.events; track event.id) {
+                  <div class="history">
+                    <small>
+                      {{ event.type === 'Forgiveness'
+                        ? 'Perdão de dívida'
+                        : 'Devolução' }}
+                    </small>
+                    <strong>{{ event.amount | currency:'BRL' }}</strong>
+                    <small>
+                      {{ event.eventDate | date:'dd/MM/yyyy HH:mm' }}
+                    </small>
+                    <small>{{ event.description }}</small>
+                  </div>
+                }
+              </div>
+            }
+          </details>
+
+        </article>
+      } @empty {
+        <p class="empty">Nenhum empréstimo encontrado.</p>
+      }
+    </section>
+
+    <footer>DUO — Minha vida. Nossa vida.</footer>
+
+  } @else {
+
+    <section class="login-screen">
+
+      <div class="login-card">
+        <div class="brand large">duo<span>.</span></div>
+
+        <div class="login-intro">
+          <h1>Bem-vindo ao DUO.</h1>
+          <p>
+            Sua vida financeira, seus objetivos
+            e seus planos a dois.
+          </p>
+        </div>
+
+        <form (ngSubmit)="login()">
+          <label for="email">E-mail</label>
+
+          <input
+            id="email"
+            name="email"
+            type="email"
+            [(ngModel)]="email"
+            placeholder="seu@email.com"
+            autocomplete="username"
+            required
+          />
+
+          <label for="password">Senha</label>
+
+          <input
+            id="password"
+            name="password"
+            type="password"
+            [(ngModel)]="password"
+            placeholder="Digite sua senha"
+            autocomplete="current-password"
+            required
+          />
+
+          @if (error()) {
+            <p class="error" role="alert">{{ error() }}</p>
+          }
+
+          <button
+            class="primary"
+            type="submit"
+            [disabled]="loading() || !email || !password">
+
+            {{ loading() ? 'Entrando...' : 'Entrar' }}
+
+          </button>
+        </form>
+
+        <footer>Minha vida. Nossa vida.</footer>
+      </div>
+
+    </section>
+
+  }
+
+</main>
