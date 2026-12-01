@@ -162,6 +162,8 @@ export class DuoShell {
   readonly invitation = signal<{ token: string; expiresAt: string } | null>(null);
   privacy: Privacy = { shareBalance: false, shareIncome: false, shareExpenses: false };
   private loanRequestId = '';
+  confirmingLoanId = '';
+  confirmWalletId = '';
   loanForm = { description: '', notes: '', dueDate: '', sourceWalletId: '', items: [{ description: '', amount: null as number | null }] };
   eventForm: { loanId: string; itemId: string; kind: 'repayment' | 'forgive'; amount: number | null; description: string; limit: number; walletId: string; expectedUpdatedAt: string | null } | null = null;
   readonly allWallets = signal<Wallet[]>([]);
@@ -377,6 +379,8 @@ export class DuoShell {
     this.categories.set([]);
     this.allWallets.set([]);
     this.loanPostings.set([]);
+    this.confirmingLoanId = '';
+    this.confirmWalletId = '';
     this.loanRequestId = '';
     this.adjustmentForm = null;
     this.statementWalletId = '';
@@ -417,6 +421,8 @@ export class DuoShell {
   selectLoanView(view: typeof this.loanView): void {
     if (this.loading()) return;
     this.loanView = view;
+    this.confirmingLoanId = '';
+    this.confirmWalletId = '';
     this.eventForm = null;
     this.postingForm = null;
   }
@@ -802,6 +808,23 @@ export class DuoShell {
       this.loanView = 'pending';
       this.closePanel();
     });
+  }
+
+  startConfirmLoan(loan: Loan): void {
+    this.confirmingLoanId = loan.id;
+    this.confirmWalletId = '';
+  }
+
+  confirmLoan(loan: Loan): void {
+    if (this.confirmingLoanId !== loan.id || !this.confirmWalletId) return this.invalid('Escolha a forma de confirmação.');
+    const walletId = this.confirmWalletId === 'none' ? null : this.confirmWalletId;
+    if (!window.confirm(walletId ? 'Confirmar que recebeu todo o dinheiro deste empréstimo nesta carteira e ainda não o registrou?' : 'Confirmar a dívida sem movimentar a carteira?')) return;
+    void this.mutate(() => this.post('loans/' + loan.id + '/confirm', { walletId }),
+      'Empréstimo confirmado.', () => {
+        this.confirmingLoanId = '';
+        this.confirmWalletId = '';
+        this.loanView = 'active';
+      });
   }
 
   loanAction(loan: Loan, action: 'confirm' | 'reject' | 'cancel'): void {
