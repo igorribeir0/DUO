@@ -28,12 +28,13 @@ public class AuthController : ControllerBase
     private readonly JwtTokenService _jwtService;
     private readonly AccountEmail _email;
     private readonly AccountMailThrottle _throttle;
+    private readonly ILogger<AuthController> _log;
 
     public AuthController(
         UserManager<ApplicationUser> userManager,
         SignInManager<ApplicationUser> signInManager,
         DuoDbContext context,
-        JwtTokenService jwtService, AccountEmail email, AccountMailThrottle throttle)
+        JwtTokenService jwtService, AccountEmail email, AccountMailThrottle throttle, ILogger<AuthController> log)
     {
         _userManager = userManager;
         _signInManager = signInManager;
@@ -41,6 +42,7 @@ public class AuthController : ControllerBase
         _jwtService = jwtService;
         _email = email;
         _throttle = throttle;
+        _log = log;
     }
 
     [HttpPost("register")]
@@ -72,7 +74,11 @@ public class AuthController : ControllerBase
         if (existingUser != null)
         {
             if (_email.RequiresVerification)
+            {
+                var active = await FindActiveAsync(email);
+                await TrySendVerificationAsync(active);
                 return Accepted(new { message = "Se o endereco puder ser cadastrado, siga as instrucoes no e-mail.", requiresVerification = true });
+            }
             return Conflict(new
             {
                 message = "Nao foi possivel criar esta conta."
@@ -134,8 +140,7 @@ public class AuthController : ControllerBase
         await transaction.CommitAsync();
         if (_email.RequiresVerification)
         {
-            if (_throttle.TryAcquire(applicationUser.Id))
-                await _email.SendAsync(email, await _userManager.GenerateEmailConfirmationTokenAsync(applicationUser), false);
+            await TrySendVerificationAsync(applicationUser);
             return Accepted(new { message = "Se o endereco puder ser cadastrado, siga as instrucoes no e-mail.", requiresVerification = true });
         }
 
@@ -253,8 +258,7 @@ public class AuthController : ControllerBase
     {
         if (!_email.Ready) return StatusCode(503, new { message = "Envio de e-mail indisponivel." });
         var user = await FindActiveAsync(request.Email);
-        if (user != null && !user.EmailConfirmed && _throttle.TryAcquire(user.Id))
-            await _email.SendAsync(user.Email!, await _userManager.GenerateEmailConfirmationTokenAsync(user), false);
+        await TrySendVerificationAsync(user);
         return Accepted(new { message = "Se o endereco for elegivel, enviaremos as instrucoes." });
     }
 
@@ -349,6 +353,18 @@ public class AuthController : ControllerBase
         domain.SetUpdated();
         await _context.SaveChangesAsync();
         return Ok(new { name });
+    }
+
+    // Keep the public response generic to avoid disclosing account existence.
+    // Never include addresses, user identifiers, tokens or credentials in logs.
+    private async Task TrySendVerificationAsync(ApplicationUser? user)
+    {
+        if (user == null) { _log.LogInformation("DUO verification: no eligible active account."); return; }
+        if (user.EmailConfirmed) { _log.LogInformation("DUO verification: already confirmed."); return; }
+        if (!_email.Ready) { _log.LogWarning("DUO verification: mail configuration unavailable."); return; }
+        if (!_throttle.TryAcquire(user.Id)) { _log.LogInformation("DUO verification: send throttled."); return; }
+        _log.LogInformation("DUO verification: requesting provider delivery.");
+        await _email.SendAsync(user.Email!, await _userManager.GenerateEmailConfirmationTokenAsync(user), false);
     }
 
     private async Task<ApplicationUser?> FindActiveAsync(string email)

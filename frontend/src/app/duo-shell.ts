@@ -651,7 +651,7 @@ export class DuoShell {
       this.actionToken = '';
       this.notice.set(action === 'verify' ? 'E-mail confirmado! Entre na sua conta.'
         : action === 'reset' ? 'Senha redefinida! Entre novamente.'
-        : 'Se o endereço for elegível, você receberá as instruções. Confira também o spam.');
+        : 'Se a conta estiver elegível, solicitaremos o envio. Confira o spam. Se o e-mail já foi confirmado, entre ou recupere a senha.');
     } catch (error: unknown) {
       this.error.set(this.message(error));
     } finally {
@@ -1434,7 +1434,7 @@ export class DuoShell {
       }));
       this.registering = false;
       this.registerName = '';
-      this.notice.set(result.requiresVerification ? 'Confira seu e-mail e o spam para confirmar a conta. Se necessário, reenvie a confirmação.' : 'Conta criada! Entre com seu e-mail e senha.');
+      this.notice.set(result.requiresVerification ? 'Se a conta estiver pendente, solicitaremos a confirmação por e-mail. Confira o spam; se já confirmou, entre normalmente ou recupere a senha.' : 'Conta criada! Entre com seu e-mail e senha.');
     } catch (error: unknown) {
       this.error.set(this.message(error));
     } finally {

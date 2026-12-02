@@ -47,7 +47,7 @@ public sealed class AccountEmail(HttpClient http, IConfiguration config, ILogger
 
     public async Task<bool> SendAsync(string email, string token, bool reset, CancellationToken ct = default)
     {
-        if (!Ready) return false;
+        if (!Ready) { log.LogWarning("Account email provider configuration unavailable."); return false; }
         // Fragments keep the token out of HTTP request URLs and ordinary access logs.
         var encoded = WebEncoders.Base64UrlEncode(Encoding.UTF8.GetBytes(token));
         var link = config["Duo:PublicUrl"]!.TrimEnd('/') + "/#auth=" +
@@ -67,7 +67,7 @@ public sealed class AccountEmail(HttpClient http, IConfiguration config, ILogger
         try
         {
             using var response = await http.SendAsync(request, ct);
-            if (response.IsSuccessStatusCode) return true;
+            if (response.IsSuccessStatusCode) { log.LogInformation("Account email provider accepted request."); return true; }
             log.LogWarning("Account email provider returned HTTP {StatusCode}.", (int)response.StatusCode);
         }
         catch (HttpRequestException)
