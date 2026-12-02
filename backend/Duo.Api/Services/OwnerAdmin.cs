@@ -8,7 +8,7 @@ using Duo.Api.Helpers;
 
 namespace Duo.Api.Services;
 
-// Local pilot only. Production requires a separate, reviewed admin access boundary.
+// Owner-only second factor. Production additionally requires AdminAccessGate on every request.
 public sealed class OwnerAdmin(IConfiguration config, IWebHostEnvironment env)
 {
     private readonly object gate = new();
@@ -20,9 +20,9 @@ public sealed class OwnerAdmin(IConfiguration config, IWebHostEnvironment env)
     private long lastStep = -1;
     private DateTimeOffset window;
     private int attempts;
-    private readonly string auditPath = Path.Combine(
+    private string auditPath => env.IsProduction() ? "/data/admin-audit/events.jsonl" : Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DUO", "admin-audit", "events.jsonl");
-    public bool Enabled => env.IsDevelopment() && config.GetValue<bool>("Duo:Admin:Enabled") &&
+    public bool Enabled => (env.IsDevelopment() || (env.IsProduction() && config.GetValue<bool>("Duo:Admin:OnlineEnabled") && config["Duo:Admin:AuditDirectory"] == "/data/admin-audit")) && config.GetValue<bool>("Duo:Admin:Enabled") &&
         Guid.TryParse(config["Duo:Admin:OwnerUserId"], out var owner) && owner != Guid.Empty &&
         DecodeBase32(config["Duo:Admin:TotpSecret"]) is { Length: >= 20 };
 
