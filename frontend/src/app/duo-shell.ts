@@ -18,6 +18,15 @@ interface Insights {
   topCategories: { name: string; amount: number; percentage: number }[];
   achievements: string[]; basis: 'cash';
 }
+interface Goal {
+  id: string; title: string; target: number; dueDate: string | null; archived: boolean;
+  updatedAt: string | null; createdAt: string; shared: boolean; owner: boolean; writable: boolean;
+  saved: number; ownSaved: number; progress: number;
+}
+interface GoalEntry {
+  id: string; amount: number; withdrawal: boolean; createdAt: string; mine: boolean;
+}
+interface GoalPage { total: number; page: number; pageSize: number; goals: Goal[]; }
 interface AuthResponse {
   userId: string;
   name: string;
@@ -186,7 +195,23 @@ export class DuoShell {
   newPassword = '';
   confirmNewPassword = '';
   exportPassword = '';
-  tab: 'home' | 'finance' | 'couple' | 'loans' | 'account' | 'insights' | 'cards' = 'home';
+  tab: 'home' | 'finance' | 'couple' | 'loans' | 'account' | 'insights' | 'cards' | 'goals' = 'home';
+  readonly goals = signal<GoalPage | null>(null);
+  readonly goalHistory = signal<{ goalId: string; entries: GoalEntry[] } | null>(null);
+  goalPage = 1;
+  goalForm = { title: '', target: null as number | null, dueDate: '', shared: false };
+  goalContribution: { id: string; amount: number | null; withdrawal: boolean } | null = null;
+  private goalRequestId = '';
+  private contributionRequestId = '';
+  private clearGoals(): void {
+    this.goals.set(null);
+    this.goalHistory.set(null);
+    this.goalPage = 1;
+    this.goalForm = { title: '', target: null, dueDate: '', shared: false };
+    this.goalContribution = null;
+    this.goalRequestId = '';
+    this.contributionRequestId = '';
+  }
   readonly creditCards = signal<CreditCard[]>([]);
   readonly cardPurchases = signal<CardPurchase[]>([]);
   selectedCardId = '';
@@ -572,6 +597,65 @@ export class DuoShell {
       'Lançamento estornado. Fatura reaberta.');
   }
 
+  private async refreshGoals(session: number): Promise<void> {
+    this.goals.set(null);
+    this.goalHistory.set(null);
+    const result = await firstValueFrom(this.http.get<GoalPage>('/api/goals?page=' + this.goalPage, this.authHeaders()));
+    if (session === this.session && this.tab === 'goals') this.goals.set(result);
+  }
+  changeGoalPage(page: number): void {
+    if (this.loading() || page < 1) return;
+    this.goalPage = page;
+    this.goalContribution = null;
+    void this.reload();
+  }
+  async viewGoalHistory(id: string): Promise<void> {
+    if (this.loading() || this.tab !== 'goals') return;
+    this.loading.set(true);
+    const session = this.session;
+    this.goalHistory.set(null);
+    try {
+      const entries = await firstValueFrom(this.http.get<GoalEntry[]>('/api/goals/' + id + '/history', this.authHeaders()));
+      if (session === this.session && this.tab === 'goals') this.goalHistory.set({ goalId: id, entries });
+    } catch (error: unknown) {
+      if (session === this.session) this.handleFailure(error);
+    } finally { this.loading.set(false); }
+  }
+  createGoal(): void {
+    const form = this.goalForm;
+    if (form.title.trim().length < 2 || !this.validAmount(form.target)) return this.invalid('Informe um nome e valor válidos.');
+    const coupleId = form.shared && this.couple()?.isLinked ? this.couple()?.coupleId : null;
+    if (form.shared && !coupleId) return this.invalid('Vincule um casal antes de criar uma meta compartilhada.');
+    if (form.shared && !window.confirm('O parceiro poderá consultar esta meta e suas contribuições, inclusive no histórico após desvincular. Continuar?')) return;
+    this.goalRequestId ||= crypto.randomUUID();
+    void this.mutate(() => this.post('goals', { requestId: this.goalRequestId, title: form.title.trim(),
+      target: form.target, dueDate: form.dueDate || null, coupleId: coupleId || null }), 'Meta criada.', () => {
+      this.goalForm = { title: '', target: null, dueDate: '', shared: false };
+      this.goalRequestId = '';
+      this.goalPage = 1;
+    });
+  }
+  openGoalContribution(goal: Goal, withdrawal: boolean): void {
+    if (this.loading() || this.needsRefresh() || goal.archived || !goal.writable) return;
+    this.goalContribution = { id: goal.id, amount: null, withdrawal };
+    this.contributionRequestId = crypto.randomUUID();
+  }
+  saveGoalContribution(goal: Goal): void {
+    const form = this.goalContribution;
+    if (!form || form.id !== goal.id || !this.validAmount(form.amount)) return this.invalid('Informe um valor válido.');
+    if (form.amount > (form.withdrawal ? goal.ownSaved : Math.round((goal.target - goal.saved) * 100) / 100))
+      return this.invalid('Valor superior ao disponível para esta operação.');
+    this.contributionRequestId ||= crypto.randomUUID();
+    void this.mutate(() => this.post('goals/' + goal.id + '/contributions', {
+      requestId: this.contributionRequestId, amount: form.amount, withdrawal: form.withdrawal
+    }), 'Contribuição registrada.', () => { this.goalContribution = null; this.contributionRequestId = ''; });
+  }
+  archiveGoal(goal: Goal): void {
+    if (!goal.owner || !goal.writable || !window.confirm(goal.archived ? 'Reativar esta meta?' : 'Arquivar esta meta? O histórico será preservado.')) return;
+    void this.mutate(() => this.post('goals/' + goal.id + '/archive', { archived: !goal.archived, expectedUpdatedAt: goal.updatedAt }),
+      goal.archived ? 'Meta reativada.' : 'Meta arquivada.');
+  }
+
   private authHeaders() {
     return { headers: new HttpHeaders({ Authorization: 'Bearer ' + this.accessToken }) };
   }
@@ -615,6 +699,7 @@ export class DuoShell {
     if (couple.status !== 'PendingInvitation') this.invitation.set(null);
     if (this.tab === 'insights') await this.refreshInsights(session);
     if (this.tab === 'cards') await this.refreshCards(session);
+    if (this.tab === 'goals') await this.refreshGoals(session);
     if (session !== this.session) return;
     this.needsRefresh.set(false);
     if (this.tab === 'couple' && couple.isLinked) {
@@ -753,6 +838,7 @@ export class DuoShell {
     this.exportPassword = '';
     this.userName.set('');
     this.dashboard.set(null);
+    this.clearGoals();
     this.creditCards.set([]);
     this.cardPurchases.set([]);
     this.selectedCardId = '';
@@ -852,6 +938,7 @@ export class DuoShell {
     this.insights.set(null);
     this.insightsMessage.set('');
     if (tab === 'insights') this.insightsMonth = '';
+    this.clearGoals();
     this.tab = tab;
     window.scrollTo({ top: 0, behavior: 'auto' });
     this.panel = '';
@@ -865,7 +952,7 @@ export class DuoShell {
     this.newPassword = '';
     this.confirmNewPassword = '';
     this.exportPassword = '';
-    if (tab === 'couple' || tab === 'insights' || tab === 'cards') void this.reload();
+    if (tab === 'couple' || tab === 'insights' || tab === 'cards' || tab === 'goals') void this.reload();
   }
 
   openPanel(panel: typeof this.panel, type = 2): void {
