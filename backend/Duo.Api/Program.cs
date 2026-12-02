@@ -121,15 +121,17 @@ builder.Services.AddHttpClient<StripeBilling>(client => client.Timeout = TimeSpa
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 builder.Services.AddScoped<BillingAccess>();
 builder.Services.AddSingleton<OwnerAdmin>();
+builder.Services.AddHttpClient("AdminAccess", client => client.Timeout = TimeSpan.FromSeconds(5))
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+builder.Services.AddSingleton<AdminAccessGate>(sp => new AdminAccessGate(
+    sp.GetRequiredService<IHttpClientFactory>().CreateClient("AdminAccess"),
+    sp.GetRequiredService<IConfiguration>(), sp.GetRequiredService<IWebHostEnvironment>()));
 builder.Services.AddAuthorization(options =>
 {
-    options.AddPolicy("OwnerAdmin", policy => policy.RequireAuthenticatedUser().RequireAssertion(context =>
+    options.AddPolicy("OwnerAdmin", policy => policy.RequireAuthenticatedUser().RequireAssertion(async context =>
         context.Resource is HttpContext http &&
-        http.Connection.RemoteIpAddress is { } remote &&
-        System.Net.IPAddress.IsLoopback(remote.IsIPv4MappedToIPv6 ? remote.MapToIPv4() : remote) &&
-        (string.Equals(http.Request.Host.Host, "localhost", StringComparison.OrdinalIgnoreCase) ||
-            http.Request.Host.Host == "127.0.0.1" || http.Request.Host.Host == "[::1]") &&
-        http.RequestServices.GetRequiredService<OwnerAdmin>().IsOwner(context.User)));
+        http.RequestServices.GetRequiredService<OwnerAdmin>().IsOwner(context.User) &&
+        await http.RequestServices.GetRequiredService<AdminAccessGate>().Allowed(http)));
 });
 
 builder.Services.AddControllers();
