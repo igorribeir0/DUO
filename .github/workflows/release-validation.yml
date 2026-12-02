@@ -57,7 +57,9 @@ jobs:
         working-directory: backend
         run: |
           dotnet tool install --global dotnet-ef --version 10.0.13
-          dotnet ef migrations add PublicReleaseV1 --project Duo.Infrastructure --startup-project Duo.Api
+          if ! find Duo.Infrastructure/Persistence/Migrations -name '*_PublicReleaseV1.cs' | grep -q .; then
+            dotnet ef migrations add PublicReleaseV1 --project Duo.Infrastructure --startup-project Duo.Api
+          fi
           dotnet ef migrations script --idempotent --project Duo.Infrastructure --startup-project Duo.Api --output ../duo-release-schema.sql
           dotnet ef database update --project Duo.Infrastructure --startup-project Duo.Api
           dotnet ef migrations has-pending-model-changes --project Duo.Infrastructure --startup-project Duo.Api
