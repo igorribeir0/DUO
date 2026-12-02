@@ -52,6 +52,7 @@ public sealed class AccountDataController(DuoDbContext db, SignInManager<Applica
         var membershipsQuery = db.CoupleMembers.AsNoTracking().Where(m => m.UserId == id);
         var loansQuery = LoanAccess.ForParticipant(db, id).AsNoTracking();
         var goalsQuery = GoalAccess.ForParticipant(db, id).AsNoTracking();
+        var billsQuery = db.ScheduledBills.AsNoTracking().Where(b => b.UserId == id);
         // The synchronous download is bounded; never silently truncate a user's archive.
         if (await walletsQuery.CountAsync(ct) > 1000 ||
             await categoriesQuery.CountAsync(ct) > 5000 ||
@@ -59,6 +60,7 @@ public sealed class AccountDataController(DuoDbContext db, SignInManager<Applica
             await membershipsQuery.CountAsync(ct) > 1000 ||
             await goalsQuery.CountAsync(ct) > 1000 ||
             await db.GoalContributions.CountAsync(e => goalsQuery.Any(g => g.Id == e.GoalId), ct) > 20000 ||
+            await billsQuery.CountAsync(ct) > 2400 ||
             await loansQuery.CountAsync(ct) > 1000 ||
             await db.LoanItems.CountAsync(i => loansQuery.Any(l => l.Id == i.LoanId), ct) > 10000 ||
             await db.LoanEvents.CountAsync(e => loansQuery.Any(l => l.Id == e.LoanId), ct) > 20000)
@@ -71,7 +73,7 @@ public sealed class AccountDataController(DuoDbContext db, SignInManager<Applica
             .Select(c => new { c.Id, c.Name, c.Type, c.Icon, c.Color, c.IsDefault, c.IsActive, c.CreatedAt, c.UpdatedAt })
             .ToListAsync(ct);
         var transactions = await transactionsQuery.OrderBy(t => t.TransactionDate).ThenBy(t => t.Id)
-            .Select(t => new { t.Id, t.WalletId, t.CategoryId, t.CoupleId, t.LoanId, t.TransferGroupId,
+            .Select(t => new { t.Id, t.WalletId, t.CategoryId, t.CoupleId, t.LoanId, t.TransferGroupId, t.ScheduledBillId,
                 t.Description, t.Amount, t.Type, t.TransactionDate, t.Notes, t.IsShared, t.IsConfirmed, t.CreatedAt, t.UpdatedAt })
             .ToListAsync(ct);
         var relationships = await membershipsQuery.OrderBy(m => m.JoinedAt).ThenBy(m => m.Id)
@@ -115,14 +117,19 @@ public sealed class AccountDataController(DuoDbContext db, SignInManager<Applica
             .Select(e => new { e.Id, e.GoalId, e.Amount, e.Withdrawal, mine = e.UserId == id, e.CreatedAt })
             .ToListAsync(ct);
 
+        var bills = await billsQuery.OrderBy(b => b.DueDate).ThenBy(b => b.Id)
+            .Select(b => new { b.Id, b.SeriesId, b.Occurrence, b.OccurrenceCount, b.Description, b.Amount,
+                b.Type, b.CategoryId, b.DueDate, b.Cancelled, b.CreatedAt, b.UpdatedAt })
+            .ToListAsync(ct);
+
         await snapshot.CommitAsync(ct);
         Response.Headers["Content-Disposition"] = "attachment; filename=duo-meus-dados.json";
         return Ok(new
         {
-            formatVersion = 3, exportedAt = DateTime.UtcNow,
+            formatVersion = 4, exportedAt = DateTime.UtcNow,
             profile = new { profile.DomainUserId, profile.Name, profile.Email, profile.EmailConfirmed,
                 profile.ProfileImageUrl, profile.CreatedAt, profile.UpdatedAt },
-            wallets, categories, transactions, relationships, loans, loanItems = items, loanEvents = events,
+            wallets, categories, transactions, relationships, loans, loanItems = items, loanEvents = events, scheduledBills = bills,
             cards, cardPurchases, cardInstallments, cardPayments,
             goals, goalContributions = contributions,
             scope = "Dados individuais e historicos de emprestimos e metas autorizados ao participante. Valores de terceiros compartilhados no painel nao sao incluidos."
