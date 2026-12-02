@@ -5,7 +5,7 @@
     <header class="topbar">
       <div class="brand brand-lockup"><img src="duo-mark.svg" alt="" width="38" height="38"><span class="wordmark">duo<i>.</i></span></div>
       <div class="header-actions">
-        <button type="button" class="plus-nav" [class.selected]="tab === 'plus'" [attr.aria-pressed]="tab === 'plus'" [disabled]="loading()" (click)="selectTab('plus')"><span aria-hidden="true">✦</span> <span>Plus</span></button>
+        <button type="button" class="plus-nav" [class.selected]="tab === 'plus'" [attr.aria-pressed]="tab === 'plus'" [disabled]="loading()" (click)="selectTab('plus')"><span aria-hidden="true">✦</span> <span>Planos</span></button>
         <button class="text-action" [disabled]="loading()" (click)="reload()" aria-label="Atualizar dados" title="Atualizar dados">
           <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 0-14-5L3 9m0-6v6h6M4 13a8 8 0 0 0 14 5l3-3m0 6v-6h-6"/></svg>
         </button>
@@ -112,8 +112,8 @@
         </div>
       </section>
       <section class="plus-banner" aria-label="Conheça o DUO Plus">
-        <div><small class="plus-kicker">✦ DUO PLUS · EM PREPARAÇÃO</small><h3>Mais espaço para os seus planos.</h3><p>Conheça nossa proposta de recursos avançados para sua rotina financeira.</p></div>
-        <button type="button" [disabled]="loading()" (click)="selectTab('plus')">Conhecer o Plus <span aria-hidden="true">→</span></button>
+        <div><small class="plus-kicker">✦ ASSINATURAS DUO · EM PREPARAÇÃO</small><h3>Mais espaço para os seus planos.</h3><p>Uma assinatura para você ou duas contas com desconto no combo Casal.</p></div>
+        <button type="button" [disabled]="loading()" (click)="selectTab('plus')">Conhecer os planos <span aria-hidden="true">→</span></button>
       </section>
     }
 
@@ -1121,31 +1121,173 @@
       <section class="plans-page">
         <button type="button" class="text-action" [disabled]="loading()" (click)="selectTab('home')">← Voltar ao início</button>
         <header class="plans-hero">
-          <span class="plus-kicker">✦ DUO PLUS</span>
+          <span class="plus-kicker">✦ ASSINATURAS DUO</span>
           <h1>O futuro que vocês imaginam, começa hoje.</h1>
-          <p>Mais clareza sobre o dinheiro, mais espaço para os sonhos e menos trabalho para organizar a vida a dois.</p>
-          <span class="plan-stage">Plano em desenvolvimento · sem cobrança</span>
+          <p>Uma experiência completa de organização financeira. Escolha uma assinatura para você ou economize com duas contas no combo Casal.</p>
+          <span class="plan-stage">Assinaturas em preparação · cobrança ainda indisponível</span>
         </header>
+        @if (membership(); as access) {
+          <div class="plan-trust membership-status">
+            <h3>{{ access.kind === 'courtesy' ? '✦ Seu passe Premium está ativo' : 'Acesso ao piloto' }}</h3>
+            @if (access.kind === 'courtesy') {
+              <p>{{ access.courtesy?.endsAt ? 'Validade até ' + (access.courtesy?.endsAt | date:'dd/MM/yyyy HH:mm') : 'Cortesia sem vencimento definido' }}. Não há cobrança por este passe.</p>
+            } @else { <p>Seu acesso atual faz parte do piloto. Nenhuma assinatura foi contratada.</p> }
+          </div>
+        }
         <div class="plan-comparison">
           <article class="plan-card">
-            <small class="eyebrow">PARA COMEÇAR</small><h2>DUO Free</h2><p>Organize o essencial, no seu ritmo.</p>
-            <ul><li>Carteiras, receitas e despesas</li><li>Transferências e categorias</li><li>Modo casal e empréstimos</li><li>Privacidade e acesso aos seus dados</li></ul>
-            <button type="button" class="secondary" [disabled]="loading()" (click)="selectTab('home')">Continuar usando o DUO</button>
+            <small class="eyebrow">PARA VOCÊ · 1 CONTA</small><h2>DUO Individual</h2>
+            @if (planQuotes(); as quote) {
+              @if (quote.individualMonthlyCents !== null) {
+                <div class="plan-price">{{ quote.individualMonthlyCents / 100 | currency:'BRL' }}<small>/mês</small></div>
+              } @else { <p class="plan-disclaimer">Valor mensal em definição</p> }
+            } @else { <p class="plan-disclaimer">Valores indisponíveis no momento</p> }
+            <p>Tenha clareza sobre suas finanças, no seu ritmo.</p>
+            <ul><li>Uma conta com acesso completo aos recursos disponíveis</li><li>Carteiras, receitas, despesas e cartões</li><li>Metas, vencimentos e evolução financeira</li><li>Seus dados sob seu controle</li></ul>
           </article>
           <article class="plan-card plan-plus">
-            <small class="eyebrow">PARA IR ALÉM</small><h2>DUO Plus <span aria-hidden="true">✦</span></h2><p>Uma visão mais completa para seus próximos passos.</p>
-            <ul><li>Planejamento avançado de metas</li><li>Relatórios e análises detalhadas</li><li>Lembretes inteligentes de contas</li><li>Ferramentas adicionais para o casal</li></ul>
-            <p class="plan-disclaimer">Benefícios propostos para a futura assinatura. Preços, limites e disponibilidade ainda serão definidos.</p>
+            <small class="eyebrow">COMBO COM DESCONTO · 2 CONTAS</small><h2>DUO Casal <span aria-hidden="true">✦</span></h2>
+            @if (planQuotes(); as quote) {
+              @if (quote.coupleMonthlyCents !== null && quote.savingsCents !== null) {
+                <div class="plan-price">{{ quote.coupleMonthlyCents / 100 | currency:'BRL' }}<small>/mês pelo casal</small></div>
+                <p class="plan-saving">Economize {{ quote.savingsCents / 100 | currency:'BRL' }} por mês em relação a duas assinaturas individuais.</p>
+              } @else { <p class="plan-disclaimer">Valor mensal do combo em definição</p> }
+            } @else { <p class="plan-disclaimer">Valores indisponíveis no momento</p> }
+            <p>Dois acessos completos, uma contratação com desconto.</p>
+            <ul><li>Duas contas e credenciais independentes</li><li>Todos os recursos individuais para cada pessoa</li><li>Organização e metas compartilhadas</li><li>Privacidade: cada um escolhe o que compartilha</li></ul>
           </article>
         </div>
-        <div class="plan-trust"><h3>Você escolhe quando avançar.</h3><p>Não há assinatura ou cobrança nesta versão. Durante o piloto, as funcionalidades disponíveis continuam acessíveis; a proteção dos seus dados e a exportação de dados pessoais não dependem de um plano pago.</p></div>
+        <div class="plan-trust"><h3>Sem surpresas.</h3><p>Os planos serão pagos. Não existe plano gratuito permanente. A contratação, os pagamentos e as regras de renovação ainda estão em desenvolvimento. Nenhuma cobrança será realizada nesta versão. Segurança e exportação de dados pessoais não dependem de assinatura.</p></div>
       </section>
     }
+
+    @if (tab === 'admin' && adminAvailable()) {
+      <section class="admin-area section" aria-label="Painel administrativo privado">
+        <div class="admin-heading">
+          <div><small>ÁREA RESTRITA · AMBIENTE LOCAL</small><h1>duo. admin</h1></div>
+          <button class="secondary" (click)="selectTab('account')">Voltar</button>
+        </div>
+        @if (!adminUnlocked()) {
+          <div class="admin-panel">
+            <h2>Confirme sua identidade</h2>
+            <p>Use sua senha e o código de seis dígitos do autenticador. A sessão administrativa dura cinco minutos.</p>
+            <form #unlockForm="ngForm" (ngSubmit)="unlockAdmin()">
+              <label for="adminPassword">Senha atual</label>
+              <input id="adminPassword" name="adminPassword" type="password" [(ngModel)]="adminPassword" autocomplete="current-password" maxlength="128" required>
+              <label for="adminCode">Código do autenticador</label>
+              <input id="adminCode" name="adminCode" type="text" [(ngModel)]="adminCode" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required>
+              <button class="primary" [disabled]="adminBusy() || unlockForm.invalid">Desbloquear painel</button>
+            </form>
+          </div>
+        } @else {
+          <div class="admin-panel">
+            <div class="admin-heading"><strong>Sessão administrativa ativa</strong><button class="secondary" (click)="closeAdmin()">Bloquear</button></div>
+            <label for="adminReason">Motivo do atendimento ou consulta</label>
+            <input id="adminReason" name="adminReason" [(ngModel)]="adminReason" maxlength="250" placeholder="Ex.: diagnóstico do chamado 001">
+            <p class="hint">Todas as consultas e envios de recuperação são auditados. Não informe senhas, códigos de acesso nem dados sensíveis no motivo.</p>
+            <button class="secondary" [disabled]="adminBusy() || adminReason.trim().length < 8" (click)="loadAdminOverview()">Consultar visão geral</button>
+            @if (adminOverview(); as stats) {
+              <div class="admin-stats">
+                <div><small>Contas cadastradas</small><strong>{{ stats.accounts }}</strong></div>
+                <div><small>Contas ativas</small><strong>{{ stats.activeAccounts }}</strong></div>
+                <div><small>E-mails confirmados</small><strong>{{ stats.confirmedAccounts }}</strong></div>
+                <div><small>Novas contas hoje</small><strong>{{ stats.newToday }}</strong></div>
+                <div><small>Casais ativos</small><strong>{{ stats.linkedCouples }}</strong></div>
+                <div><small>Carteiras</small><strong>{{ stats.wallets }}</strong></div>
+                <div><small>Movimentações confirmadas</small><strong>{{ stats.transactions }}</strong></div>
+                <div><small>Empréstimos</small><strong>{{ stats.loans }}</strong></div>
+              </div>
+              <p>Serviço de e-mail: {{ stats.emailConfigured ? 'Configurado' : 'Indisponível' }}</p>
+            }
+          </div>
+          <div class="admin-panel">
+            <h2>Pesquisar usuários</h2>
+            <form (ngSubmit)="searchAdminUsers()">
+              <label for="adminQuery">Nome ou e-mail</label>
+              <input id="adminQuery" name="adminQuery" [(ngModel)]="adminQuery" maxlength="150" placeholder="Deixe vazio para listar">
+              <button class="primary" [disabled]="adminBusy() || adminReason.trim().length < 8">Pesquisar</button>
+            </form>
+            @if (adminResults(); as result) {
+              <p>{{ result.total }} contas encontradas · página {{ result.page }}</p>
+              @for (person of result.users; track person.userId) {
+                <div class="admin-user">
+                  <div><strong>{{ person.name }}</strong><small>{{ person.email }}</small><small>{{ person.active ? 'Ativa' : 'Inativa' }} · {{ person.emailConfirmed ? 'E-mail confirmado' : 'E-mail não confirmado' }}</small></div>
+                  <button class="secondary" [disabled]="adminBusy()" (click)="viewAdminUser(person.userId)">Detalhes</button>
+                </div>
+              } @empty { <p>Nenhuma conta encontrada.</p> }
+              <div class="admin-pages">
+                <button class="secondary" [disabled]="adminBusy() || result.page <= 1" (click)="searchAdminUsers(result.page - 1)">Anterior</button>
+                <button class="secondary" [disabled]="adminBusy() || result.page * result.pageSize >= result.total" (click)="searchAdminUsers(result.page + 1)">Próxima</button>
+              </div>
+            }
+          </div>
+          @if (adminDetails(); as detail) {
+            <div class="admin-panel">
+              <h2>{{ detail.account.name }}</h2>
+              <p>{{ detail.account.email }}</p>
+              <dl class="admin-info">
+                <dt>ID da conta</dt><dd>{{ detail.account.userId }}</dd>
+                <dt>Cadastro</dt><dd>{{ detail.account.createdAt | date:'short' }}</dd>
+                <dt>Perfil atualizado</dt><dd>{{ detail.account.updatedAt ? (detail.account.updatedAt | date:'short') : 'Sem alteração' }}</dd>
+                <dt>E-mail confirmado</dt><dd>{{ detail.account.emailConfirmed ? 'Sim' : 'Não' }}</dd>
+                <dt>Conta ativa</dt><dd>{{ detail.account.active ? 'Sim' : 'Não' }}</dd>
+                <dt>Tentativas de acesso falhas</dt><dd>{{ detail.account.accessFailedCount }}</dd>
+                <dt>Bloqueio até</dt><dd>{{ detail.account.lockoutEnd ? (detail.account.lockoutEnd | date:'short') : 'Sem bloqueio registrado' }}</dd>
+                <dt>2FA da conta</dt><dd>{{ detail.account.twoFactorEnabled ? 'Ativo' : 'Inativo' }}</dd>
+                <dt>Carteiras / movimentações</dt><dd>{{ detail.wallets }} / {{ detail.transactions }}</dd>
+                <dt>Categorias próprias / empréstimos</dt><dd>{{ detail.categories }} / {{ detail.loans }}</dd>
+                <dt>Casal ativo</dt><dd>{{ detail.linked ? 'Sim' : 'Não' }}</dd>
+              </dl>
+              <p class="hint">O suporte não tem acesso à senha, hash, token ou código do cliente. A recuperação envia um link somente ao endereço cadastrado.</p>
+              <button class="primary" [disabled]="adminBusy() || !detail.account.active || detail.account.twoFactorEnabled || adminReason.trim().length < 8" (click)="sendAdminRecovery(detail.account.userId)">Enviar recuperação de senha</button>
+              @if (detail.maintenanceEnabled) {
+                <h3>Manutenção da conta</h3>
+                <p class="hint">Credencial: {{ detail.account.hasPassword ? 'Definida' : 'Aguardando redefinição' }}. Todas as ações exigem justificativa e ficam registradas na auditoria.</p>
+                <button class="secondary" [disabled]="adminBusy() || adminReason.trim().length < 8" (click)="maintainAdminUser(detail.account.userId, 'revoke-sessions')">Revogar sessões</button>
+                <button class="secondary" [disabled]="adminBusy() || adminReason.trim().length < 8" (click)="maintainAdminUser(detail.account.userId, 'unlock-account')">Desbloquear conta</button>
+                <button class="secondary" [disabled]="adminBusy() || !detail.account.emailConfirmed || adminReason.trim().length < 8" (click)="maintainAdminUser(detail.account.userId, 'require-password-reset')">Exigir nova senha</button>
+                <p class="hint">A redefinição obrigatória invalida a credencial anterior. O titular define a nova senha pelo link enviado ao e-mail cadastrado. Se o envio falhar, reenvie a recuperação.</p>
+              } @else {
+                <p class="hint">Manutenção de conta indisponível neste ambiente ou para esta conta.</p>
+              }
+              <h3>Passe de cortesia</h3>
+              <p class="hint">Libera a conta sem cobrança. A cortesia é independente de qualquer assinatura paga.</p>
+              @if (detail.courtesy; as pass) {
+                <p class="status">{{ pass.active ? 'Cortesia ativa' : 'Cortesia expirada' }} · {{ pass.endsAt ? (pass.endsAt | date:'dd/MM/yyyy HH:mm') : 'Sem vencimento' }}</p>
+              } @else { <p>Nenhum passe concedido.</p> }
+              @if (detail.courtesyEnabled) {
+                @if (!detail.courtesy?.active) {
+                  <label class="check"><input type="checkbox" [(ngModel)]="courtesyPermanent" name="courtesyPermanent"> Sem vencimento</label>
+                  @if (!courtesyPermanent) {
+                    <label for="courtesyDays">Validade em dias (1 a 3650)</label>
+                    <input id="courtesyDays" name="courtesyDays" type="number" min="1" max="3650" step="1" [(ngModel)]="courtesyDays">
+                  }
+                  <button class="primary" [disabled]="adminBusy() || adminReason.trim().length < 8" (click)="changeCourtesy(detail.account.userId, 'grant')">Conceder passe Premium</button>
+                }
+                @if (detail.courtesy) {
+                  <button class="secondary" [disabled]="adminBusy() || adminReason.trim().length < 8" (click)="changeCourtesy(detail.account.userId, 'revoke')">Revogar cortesia</button>
+                }
+              } @else { <p class="hint">Concessão de passes indisponível neste ambiente ou para esta conta.</p> }
+              <button class="secondary" (click)="adminDetails.set(null)">Fechar detalhes</button>
+            </div>
+          }
+          @if (adminBusy()) { <p role="status">Processando consulta administrativa...</p> }
+        }
+      </section>
+    }
+
 
     @if (tab === 'account') {
       <section class="section">
         <h1 class="page-title">Minha conta</h1>
         <div class="editor">
+        @if (adminAvailable()) {
+          <div class="admin-entry">
+            <div><strong>DUO Admin</strong><small>Área privada do proprietário · autenticação adicional</small></div>
+            <button class="secondary" [disabled]="loading()" (click)="openAdmin()">Acessar</button>
+          </div>
+        }
+          <p class="hint">Identificador da sua conta: {{ myUserId() }}</p>
           <h3>Perfil</h3>
           <div class="profile-hero">
             <div class="member-avatar profile-avatar">
