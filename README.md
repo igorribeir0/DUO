@@ -1,11 +1,18 @@
-# Nexo Digital — protótipo de loja
+# PULSO LABS — protótipo de loja digital
 
-Nome provisório. Landing page responsiva para ferramentas digitais legítimas, sem cadastro, sem coleta de dados e sem checkout ativo. Não oferece sinais de apostas ou promessas de ganho.
+Nome provisório, ainda sem validação de marca. Landing page responsiva com identidade visual própria, filtro de categorias, busca e detalhes de ferramentas educacionais. Não coleta dados, não realiza vendas e não oferece sinais de apostas ou recomendações financeiras.
 
-## Rodar
+## Rodar localmente
 
-`node server.mjs` (Node.js 24). Abra http://localhost:8080. Rotas de saúde: `/health` e `/ready`.
+Node.js 24; sem dependências externas.
 
-## Antes de publicar
+```bash
+node --test
+node server.mjs
+```
 
-Confirmar identidade comercial, catálogo, termos, privacidade, reembolso, provedor de pagamentos e aceitação de cada produto. Não conectar ao banco do DUO. No Railway, preservar o serviço e os domínios, trocar a fonte somente quando a publicação for aprovada, remover o comando de pré-deploy .NET e isolar as variáveis de produção e os volumes. Não apagar dados ou chaves sem backup verificado. A branch contém somente um protótipo; não é uma loja operacional.
+Abra http://localhost:8080. Rotas de saúde: /health e /ready.
+
+## Produção
+
+Antes de publicar: confirmar nome comercial, produtos, regras legais aplicáveis, termos, privacidade, reembolso e aprovação do checkout. Não conectar ao banco DUO. Preservar o serviço e domínios do Railway, remover comando de pré-deploy .NET, isolar variáveis e volumes e manter os dados existentes intactos. Não apagar dados sem backup validado. A loja não possui checkout nem entregas reais nesta versão.
