@@ -28,7 +28,20 @@ public sealed class BillingAccess(DuoDbContext db, StripeBilling stripe, IWebHos
         var now = DateTimeOffset.UtcNow;
         if (await ActiveCourtesy(id, now).AnyAsync(ct)) return true;
         var row = await ForUser(id).AsNoTracking().SingleOrDefaultAsync(ct);
-        return Paid(row, now);
+        if (Paid(row, now)) return true;
+        if (!AcceptPaid || !stripe.Ready || row == null || row.LiveMode != stripe.Live ||
+            (row.CheckoutSessionId == null && row.StripeSubscriptionId == null) ||
+            (row.CheckedAt != null && row.CheckedAt > now.AddMinutes(-1))) return false;
+        try
+        {
+            await Reconcile(row.Id, null, null, ct);
+        }
+        catch (Exception ex) when (ProviderFailure(ex, ct) || Conflict(ex))
+        {
+            db.ChangeTracker.Clear();
+            return false;
+        }
+        return Paid(await ForUser(id).AsNoTracking().SingleOrDefaultAsync(ct), DateTimeOffset.UtcNow);
     }
 
     public static bool Conflict(Exception ex) => ex is DbUpdateConcurrencyException ||
