@@ -129,16 +129,26 @@ public sealed class AccountDataController(DuoDbContext db, SignInManager<Applica
             .Select(m => (Guid?)m.CoupleId).SingleOrDefaultAsync(ct);
         var cover = linked.HasValue ? await photos.ReadAsync(true, linked.Value, ct) : null;
 
+        var budgets = await db.MonthlyBudgets.AsNoTracking().Where(x=>x.UserId==id).OrderBy(x=>x.Month).ThenBy(x=>x.Id)
+            .Select(x=>new{x.Id,x.CategoryId,x.Month,x.Limit,x.CreatedAt,x.UpdatedAt}).ToListAsync(ct);
+        var support = await db.SupportRequests.AsNoTracking().Where(x=>x.UserId==id).OrderBy(x=>x.CreatedAt).ThenBy(x=>x.Id)
+            .Select(x=>new{x.Id,x.Kind,x.Message,x.Status,x.Reply,x.CreatedAt,x.ReviewedAt}).ToListAsync(ct);
+        var courtesy = await db.CourtesyPasses.AsNoTracking().Where(x=>x.UserId==id)
+            .Select(x=>new{x.StartsAt,x.EndsAt,x.RevokedAt}).ToListAsync(ct);
+        var subscriptions = await db.PaidMemberships.AsNoTracking().Where(x=>x.OwnerUserId==id || x.PartnerUserId==id)
+            .Select(x=>new{x.Plan,x.MonthlyCents,x.Status,x.PaidUntil,owner=x.OwnerUserId==id,x.CreatedAt}).ToListAsync(ct);
+
         await snapshot.CommitAsync(ct);
         Response.Headers["Content-Disposition"] = "attachment; filename=duo-meus-dados.json";
         return Ok(new
         {
-            formatVersion = 5, exportedAt = DateTime.UtcNow,
+            formatVersion = 6, exportedAt = DateTime.UtcNow,
             profile = new { profile.DomainUserId, profile.Name, profile.Email, profile.EmailConfirmed,
                 profile.ProfileImageUrl, profile.CreatedAt, profile.UpdatedAt },
             wallets, categories, transactions, relationships, loans, loanItems = items, loanEvents = events, scheduledBills = bills,
             cards, cardPurchases, cardInstallments, cardPayments,
             goals, goalContributions = contributions,
+            budgets, support, courtesy, subscriptions,
             photos = new { profileJpegBase64 = avatar, coupleId = linked, coupleJpegBase64 = cover },
             scope = "Dados individuais e historicos de emprestimos e metas autorizados ao participante. Valores de terceiros compartilhados no painel nao sao incluidos."
         });
