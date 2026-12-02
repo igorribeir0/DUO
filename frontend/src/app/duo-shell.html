@@ -1,10 +1,11 @@
-<main class="app">
+<main class="app" [class.auth-layout]="!dashboard()" [class.home-layout]="dashboard() && tab === 'home'">
 
   @if (dashboard(); as data) {
 
     <header class="topbar">
       <div class="brand brand-lockup"><img src="duo-mark.svg" alt="" width="38" height="38"><span class="wordmark">duo<i>.</i></span></div>
       <div class="header-actions">
+        <button type="button" class="plus-nav" [class.selected]="tab === 'plus'" [attr.aria-pressed]="tab === 'plus'" [disabled]="loading()" (click)="selectTab('plus')"><span aria-hidden="true">✦</span> <span>Plus</span></button>
         <button class="text-action" [disabled]="loading()" (click)="reload()" aria-label="Atualizar dados" title="Atualizar dados">
           <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 0-14-5L3 9m0-6v6h6M4 13a8 8 0 0 0 14 5l3-3m0 6v-6h-6"/></svg>
         </button>
@@ -44,40 +45,22 @@
     <section class="balance-card">
       <div class="balance-top"><small>Saldo disponível</small><button type="button" class="balance-toggle" [attr.aria-pressed]="balanceHidden()" [attr.aria-label]="balanceHidden() ? 'Mostrar saldo total' : 'Ocultar saldo total'" (click)="toggleBalance()"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg><span>{{ balanceHidden() ? 'Mostrar' : 'Ocultar' }}</span></button></div>
       <h2>{{ balanceHidden() ? '••••••' : (data.totalBalance | currency:'BRL') }}</h2>
-      <small class="balance-period">Resumo mensal · {{ data.month }}</small>
+      <small class="balance-period">Saldo das carteiras · {{ data.month }}</small>
 
       <div class="balance-details">
         <div>
           <small>Receitas do mês</small>
-          <strong>{{ data.income | currency:'BRL' }}</strong>
+          <strong>{{ balanceHidden() ? '••••' : (data.income | currency:'BRL') }}</strong>
         </div>
 
         <div>
           <small>Despesas do mês</small>
-          <strong>{{ data.expenses | currency:'BRL' }}</strong>
+          <strong>{{ balanceHidden() ? '••••' : (data.expenses | currency:'BRL') }}</strong>
         </div>
       </div>
     </section>
     }
 
-    @if (tab === 'home') {
-      <button type="button" class="insight-shortcut" (click)="selectTab('insights')" [disabled]="loading()">
-        <span class="insight-shortcut-icon" aria-hidden="true">↗</span>
-        <span><strong>Minha evolução</strong><small>Descubra seus resultados e conquistas</small></span>
-        <span aria-hidden="true">›</span>
-      </button>
-    }
-
-    @if (tab === 'home') {
-      <button class="goal-shortcut" type="button" [disabled]="loading()" (click)="selectTab('goals')">
-        <span aria-hidden="true">◎</span><div><strong>Minhas metas e nossos sonhos</strong><small>Planeje o futuro, um passo de cada vez.</small></div><span aria-hidden="true">›</span>
-      </button>
-    }
-    @if (tab === 'home') {
-      <button class="bill-shortcut" type="button" [disabled]="loading()" (click)="selectTab('bills')">
-        <span aria-hidden="true">▦</span><div><strong>Contas e vencimentos</strong><small>Planeje pagamentos e recebimentos.</small></div><span aria-hidden="true">›</span>
-      </button>
-    }
     @if (tab === 'finance' && !panel) {
       <section class="page-heading">
         <h1>Finanças</h1>
@@ -98,6 +81,40 @@
       <button class="secondary" [disabled]="loading() || needsRefresh()" (click)="openPanel('transaction', 2)"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m7 17 10-10M7 7h10v10"/></svg><span>Despesa</span></button>
       <button class="secondary" [disabled]="loading() || needsRefresh()" (click)="openPanel('transfer')"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h16m-4-4 4 4-4 4M21 16H5m4-4-4 4 4 4"/></svg><span>Transferir</span></button>
     </div>
+    }
+
+    @if (tab === 'home') {
+      <section class="home-overview" aria-label="Resumo e ferramentas financeiras">
+        <article class="month-story">
+          <div class="story-heading"><div><small class="eyebrow">SEU MÊS EM PERSPECTIVA</small><h3>{{ data.income === 0 && data.expenses === 0 ? 'Um novo começo' : 'Seu resultado até aqui' }}</h3></div><span class="story-mark" aria-hidden="true">↗</span></div>
+          @if (data.income === 0 && data.expenses === 0) {
+            <p>Registre suas movimentações para acompanhar seu progresso de verdade.</p>
+          } @else {
+            <div class="story-number" [class.negative]="data.monthlyResult < 0">{{ balanceHidden() ? '••••••' : (data.monthlyResult | currency:'BRL') }}</div>
+            <p>Receitas menos despesas registradas neste mês.</p>
+            @if (!balanceHidden()) {
+              <div class="cashflow-track" role="img" [attr.aria-label]="'Receitas representam ' + cashflowShare(data.income, data.expenses).toFixed(0) + '% do fluxo registrado'">
+                <span [style.width.%]="cashflowShare(data.income, data.expenses)"></span>
+              </div>
+              <div class="cashflow-key"><span><i></i>Receitas</span><span><i></i>Despesas</span></div>
+            }
+          }
+          <button type="button" class="story-link" [disabled]="loading()" (click)="selectTab('insights')">Ver minha evolução <span aria-hidden="true">→</span></button>
+        </article>
+        <div class="toolbox">
+          <div class="toolbox-heading"><small class="eyebrow">MEU ESPAÇO</small><h3>O que vamos organizar?</h3></div>
+          <div class="tool-grid">
+            <button type="button" class="tool-tile" [disabled]="loading()" (click)="selectTab('goals')"><span class="tool-symbol mint" aria-hidden="true">◎</span><strong>Minhas metas</strong><small>Sonhos e progresso</small></button>
+            <button type="button" class="tool-tile" [disabled]="loading()" (click)="selectTab('bills')"><span class="tool-symbol amber" aria-hidden="true">▦</span><strong>Contas</strong><small>Seus vencimentos</small></button>
+            <button type="button" class="tool-tile" [disabled]="loading()" (click)="selectTab('cards')"><span class="tool-symbol blue" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 10h18m-5 5h2"/></svg></span><strong>Cartões</strong><small>Compras e faturas</small></button>
+            <button type="button" class="tool-tile" [disabled]="loading()" (click)="selectTab('couple')"><span class="tool-symbol rose" aria-hidden="true">♡</span><strong>A dois</strong><small>Planos em comum</small></button>
+          </div>
+        </div>
+      </section>
+      <section class="plus-banner" aria-label="Conheça o DUO Plus">
+        <div><small class="plus-kicker">✦ DUO PLUS · EM PREPARAÇÃO</small><h3>Mais espaço para os seus planos.</h3><p>Conheça nossa proposta de recursos avançados para sua rotina financeira.</p></div>
+        <button type="button" [disabled]="loading()" (click)="selectTab('plus')">Conhecer o Plus <span aria-hidden="true">→</span></button>
+      </section>
     }
 
     @if (tab === 'finance' && panel) {
@@ -1100,6 +1117,31 @@
       </section>
     }
 
+    @if (tab === 'plus') {
+      <section class="plans-page">
+        <button type="button" class="text-action" [disabled]="loading()" (click)="selectTab('home')">← Voltar ao início</button>
+        <header class="plans-hero">
+          <span class="plus-kicker">✦ DUO PLUS</span>
+          <h1>O futuro que vocês imaginam, começa hoje.</h1>
+          <p>Mais clareza sobre o dinheiro, mais espaço para os sonhos e menos trabalho para organizar a vida a dois.</p>
+          <span class="plan-stage">Plano em desenvolvimento · sem cobrança</span>
+        </header>
+        <div class="plan-comparison">
+          <article class="plan-card">
+            <small class="eyebrow">PARA COMEÇAR</small><h2>DUO Free</h2><p>Organize o essencial, no seu ritmo.</p>
+            <ul><li>Carteiras, receitas e despesas</li><li>Transferências e categorias</li><li>Modo casal e empréstimos</li><li>Privacidade e acesso aos seus dados</li></ul>
+            <button type="button" class="secondary" [disabled]="loading()" (click)="selectTab('home')">Continuar usando o DUO</button>
+          </article>
+          <article class="plan-card plan-plus">
+            <small class="eyebrow">PARA IR ALÉM</small><h2>DUO Plus <span aria-hidden="true">✦</span></h2><p>Uma visão mais completa para seus próximos passos.</p>
+            <ul><li>Planejamento avançado de metas</li><li>Relatórios e análises detalhadas</li><li>Lembretes inteligentes de contas</li><li>Ferramentas adicionais para o casal</li></ul>
+            <p class="plan-disclaimer">Benefícios propostos para a futura assinatura. Preços, limites e disponibilidade ainda serão definidos.</p>
+          </article>
+        </div>
+        <div class="plan-trust"><h3>Você escolhe quando avançar.</h3><p>Não há assinatura ou cobrança nesta versão. Durante o piloto, as funcionalidades disponíveis continuam acessíveis; a proteção dos seus dados e a exportação de dados pessoais não dependem de um plano pago.</p></div>
+      </section>
+    }
+
     @if (tab === 'account') {
       <section class="section">
         <h1 class="page-title">Minha conta</h1>
@@ -1163,6 +1205,13 @@
   } @else {
 
     <section class="login-screen">
+      <aside class="welcome-story" aria-label="Conheça o DUO">
+        <div class="welcome-brand"><img src="duo-mark.svg" width="44" height="44" alt=""><span>duo.</span></div>
+        <div class="welcome-content"><small class="plus-kicker">FINANÇAS COM PROPÓSITO</small><h2>Mais leveza para sua vida.<br>Mais futuro para vocês.</h2><p>Seu dinheiro, seus objetivos e sua história. Tudo em um espaço feito para organizar a vida sem complicação.</p>
+          <div class="welcome-visual" aria-hidden="true"><div class="welcome-orbit"></div><div class="welcome-loop loop-one"></div><div class="welcome-loop loop-two"></div><div class="welcome-mini"><span>Seu próximo passo</span><strong>Planejar juntos</strong><div><i></i></div></div></div>
+        </div>
+        <div class="welcome-values"><span>✓ Organização</span><span>✓ Privacidade</span><span>✓ A dois ou só você</span></div>
+      </aside>
 
       <div class="login-card">
         <div class="brand large brand-lockup"><img src="duo-mark.svg" alt="" width="68" height="68"><span class="wordmark">duo<i>.</i></span></div>
