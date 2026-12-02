@@ -47,6 +47,8 @@ public class DuoDbContext
 
     public DbSet<ScheduledBill> ScheduledBills => Set<ScheduledBill>();
 
+    public DbSet<CourtesyPass> CourtesyPasses => Set<CourtesyPass>();
+
     protected override void OnModelCreating(
         ModelBuilder builder)
     {
@@ -131,6 +133,18 @@ public class DuoDbContext
             entity.HasIndex(x => new { x.UserId, x.DueDate });
             entity.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne<Category>().WithMany().HasForeignKey(x => x.CategoryId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<CourtesyPass>(entity =>
+        {
+            entity.ToTable("CourtesyPasses");
+            entity.Property(x => x.Reason).IsRequired().HasMaxLength(250);
+            entity.Property(x => x.RevocationReason).HasMaxLength(250);
+            entity.Property(x => x.UpdatedAt).IsConcurrencyToken();
+            entity.HasIndex(x => x.UserId).IsUnique().HasFilter("\"RevokedAt\" IS NULL");
+            entity.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<User>().WithMany().HasForeignKey(x => x.GrantedByUserId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<User>().WithMany().HasForeignKey(x => x.RevokedByUserId).OnDelete(DeleteBehavior.Restrict);
         });
 
         builder.Entity<ApplicationUser>(entity =>
