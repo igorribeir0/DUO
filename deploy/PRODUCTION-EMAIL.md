@@ -1,6 +1,6 @@
 # Configuração de e-mail em produção
 
-O domínio duolei.com.br está verificado no Railway e no Resend. A API key de envio é configurada diretamente no Railway; não vai no Git, nos logs ou nas conversas.
+Em uma implantação própria, verifique o domínio no provedor de hospedagem e de e-mail. A API key de envio é configurada diretamente no Railway; não vai no Git, nos logs ou nas conversas.
 
 ## Ordem de publicação
 
@@ -10,10 +10,10 @@ O domínio duolei.com.br está verificado no Railway e no Resend. A API key de e
 4. Com a imagem nova confirmada, configurar:
    - DataProtection__KeyPath=/data/keys
    - RAILWAY_RUN_UID=0 (bootstrap somente; script executa dotnet como app)
-   - Duo__PublicUrl=https://duolei.com.br
+   - Duo__PublicUrl=https://app.example.com
    - Duo__EmailEnabled=true
-   - Email__From=DUO <conta@duolei.com.br>
-   - Email__ApiKey (segredo já inserido pelo proprietário)
+   - Email__From=DUO <conta@example.com>
+   - Email__ApiKey (configure sua própria chave de teste em ambiente privado)
    - Duo__AllowRegistration=false
    - Duo__RequireVerifiedEmail=false inicialmente, para preservar acesso das contas existentes.
 5. Publicar após confirmação. Validar /ready, /api/auth/options, logs sem segredos, permissões de /data/keys, persistência de arquivos e UID não-root do dotnet. O endpoint options informa prontidão configuracional, não prova entrega de e-mail.

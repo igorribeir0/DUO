@@ -9,7 +9,7 @@ Cadastro público bloqueado por padrão em produção. Só libera quando Duo:All
 3. Criar volume privado para **DUO App** (não reutilizar volume do Postgres). Caminho sugerido /data/keys; conferir escrita pelo usuário não-root do container. Persistir e proteger o key ring; backup seguro/restrito. A configuração não prova a persistência ou permissão do volume por si só. Uma réplica neste piloto; nunca publicar ou compartilhar arquivos de chaves.
 4. Configurar variáveis sem revelar valores:
    - DataProtection__KeyPath=/data/keys
-   - Duo__PublicUrl=https://duo-app-production-5b53363c.up.railway.app
+   - Duo__PublicUrl=https://app.example.com
    - Email__ApiKey=<chave Resend de envio restrita ao domínio>
    - Email__From=<remetente verificado>
    - Duo__EmailEnabled=true

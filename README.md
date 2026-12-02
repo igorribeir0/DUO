@@ -1,60 +1,79 @@
-﻿# DUO
+# DUO — Gestão financeira pessoal e compartilhada
 
-Minha vida financeira. Nossa vida financeira.
+Projeto de portfólio de desenvolvimento full stack. O DUO explora a organização das finanças individuais e de casais, preservando a autonomia de cada participante.
 
-## Sobre o projeto
+> Projeto demonstrativo e experimental. O repositório não disponibiliza contas, credenciais, chaves de API, banco de produção ou acesso a dados reais. Não é um serviço financeiro ativo oferecido por este README.
 
-O DUO e uma plataforma de gerenciamento financeiro individual
-e compartilhado para casais.
+## Funcionalidades
 
-O objetivo e proporcionar controle financeiro, organizacao
-de despesas, receitas, emprestimos e objetivos compartilhados,
-preservando a independencia financeira de cada usuario.
+- Cadastro e autenticação com ASP.NET Core Identity e JWT.
+- Carteiras, categorias, receitas, despesas e movimentações.
+- Dashboard financeiro individual e compartilhado.
+- Vínculo de casal por convite e gerenciamento de empréstimos entre parceiros.
+- Histórico de devoluções, ajustes e perdão de valores.
+- Interface Angular responsiva e arquitetura PWA.
 
-## Funcionalidades planejadas
+O conteúdo da branch principal é um recorte do desenvolvimento; outras funcionalidades foram exploradas em branches separadas. O projeto não representa uma solução auditada para produção.
 
-- Controle financeiro individual
-- Carteiras financeiras
-- Registro de receitas e despesas
-- Dashboard financeiro
-- Vinculo de casal por convite
-- Despesas compartilhadas
-- Emprestimos entre parceiros
-- Devolucoes parciais e totais
-- Perdao parcial ou total de dividas
-- Historico financeiro
-- Metas individuais e compartilhadas
-- Aplicacao instalavel no iOS e Android via PWA
+## Stack
 
-## Tecnologias
-
-- C#
-- .NET 10
-- ASP.NET Core
-- Entity Framework Core
-- ASP.NET Core Identity
-- PostgreSQL
-- Angular (planejado)
-- Railway
-- xUnit
+| Camada | Tecnologias |
+| --- | --- |
+| Backend | C#, .NET 10, ASP.NET Core Web API |
+| Persistência | Entity Framework Core, PostgreSQL |
+| Frontend | Angular, TypeScript, SCSS |
+| Segurança | ASP.NET Core Identity, JWT |
+| Testes | xUnit |
+| Infraestrutura | Docker |
 
 ## Arquitetura
 
-- Duo.Api
-- Duo.Application
-- Duo.Domain
-- Duo.Infrastructure
-- Duo.Tests
+```text
+backend/
+  Duo.Api             API, controllers e autenticação
+  Duo.Application     Camada de aplicação
+  Duo.Domain          Entidades e regras de domínio
+  Duo.Infrastructure  Persistência e Identity
+  Duo.Tests           Testes automatizados
+frontend/             Aplicação Angular
+```
+
+## Execução local
+
+Pré-requisitos: SDK .NET 10, Node.js compatível com o frontend, npm e uma instância PostgreSQL local exclusiva para desenvolvimento.
+
+1. Clone o repositório e crie um banco de testes vazio.
+2. Configure a conexão e uma chave JWT própria usando variáveis de ambiente ou .NET User Secrets. Consulte os nomes de configuração no código. Nunca use credenciais de produção.
+3. Na pasta `backend`, execute:
+
+```bash
+dotnet restore
+dotnet build
+dotnet test
+dotnet ef database update --project Duo.Infrastructure --startup-project Duo.Api
+dotnet run --project Duo.Api --no-launch-profile --urls http://localhost:5256
+```
+
+O comando de migrations exige a ferramenta dotnet-ef compatível e deve ser executado exclusivamente contra o banco local de testes. Ajuste o proxy do Angular para a porta usada pela API.
+
+4. Em outro terminal, na pasta `frontend`:
+
+```bash
+npm ci
+npm run build
+npm start -- --proxy-config proxy.conf.json
+```
+
+## Segurança e privacidade
+
+O código de autenticação é mantido como demonstração técnica. Os valores de configuração devem ser provisionados localmente. Não compartilhe tokens, senhas, arquivos de chaves, dumps ou dados pessoais. As notas de implantação são exemplos e não concedem acesso a nenhum ambiente real.
 
 ## Status
 
-Projeto em desenvolvimento - MVP 1.0.
+Projeto de portfólio, sem compromisso de operação comercial. A evolução do produto está pausada.
 
-## Seguranca
+## Autor
 
-Credenciais e informacoes sensiveis nao devem ser
-armazenadas no repositorio.
+Igor Ribeiro Silvano — desenvolvimento de software full stack.
 
-## Direitos autorais
-
-Todos os direitos reservados.
+Todos os direitos reservados. A disponibilização do código para avaliação de portfólio não implica licença de redistribuição ou uso comercial.
