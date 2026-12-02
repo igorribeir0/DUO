@@ -29,12 +29,12 @@ public sealed class InsightsController(DuoDbContext db) : ControllerBase
             return BadRequest(new { message = "Selecione um mes atual ou anterior." });
 
         // Own confirmed operating cash entries only. No transfers, loan principal or adjustments.
-        // When integrating the cards branch, include CardBillPayment as an expense, as Dashboard does.
+        // Paid card bills are operating expenses, while card purchases do not move cash.
         await using var snapshot = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, ct);
         var id = user.Value;
         var query = db.Transactions.AsNoTracking().Where(t => t.UserId == id &&
             t.Wallet.UserId == id && t.IsConfirmed &&
-            (t.Type == TransactionType.Income || t.Type == TransactionType.Expense));
+            (t.Type == TransactionType.Income || t.Type == TransactionType.Expense || t.Type == TransactionType.CardBillPayment));
         var months = new List<InsightMonth>();
         foreach (var date in FinancialInsights.Months(selected))
         {
@@ -45,15 +45,15 @@ public sealed class InsightsController(DuoDbContext db) : ControllerBase
                 .ToListAsync(ct);
             months.Add(new InsightMonth(date.ToString("yyyy-MM", CultureInfo.InvariantCulture),
                 totals.Where(t => t.type == TransactionType.Income).Sum(t => t.amount),
-                totals.Where(t => t.type == TransactionType.Expense).Sum(t => t.amount),
+                totals.Where(t => t.type == TransactionType.Expense || t.type == TransactionType.CardBillPayment).Sum(t => t.amount),
                 totals.Sum(t => t.count), date == current));
         }
-        var expenseQuery = query.Where(t => t.Type == TransactionType.Expense &&
+        var expenseQuery = query.Where(t => (t.Type == TransactionType.Expense || t.Type == TransactionType.CardBillPayment) &&
             t.TransactionDate >= start && t.TransactionDate < end);
         var categories = await expenseQuery.GroupBy(t => new
             {
                 t.CategoryId,
-                Name = t.Category != null &&
+                Name = t.Type == TransactionType.CardBillPayment ? "Faturas de cartao" : t.Category != null &&
                     (t.Category.UserId == id || (t.Category.UserId == null && t.Category.IsDefault))
                     ? t.Category.Name : "Sem categoria"
             }).Select(g => new { name = g.Key.Name, amount = g.Sum(t => t.Amount) })
