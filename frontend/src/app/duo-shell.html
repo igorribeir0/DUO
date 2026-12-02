@@ -62,6 +62,11 @@
       </button>
     }
 
+    @if (tab === 'home') {
+      <button class="goal-shortcut" type="button" [disabled]="loading()" (click)="selectTab('goals')">
+        <span aria-hidden="true">◎</span><div><strong>Minhas metas e nossos sonhos</strong><small>Planeje o futuro, um passo de cada vez.</small></div><span aria-hidden="true">›</span>
+      </button>
+    }
     @if (tab === 'finance' && !panel) {
       <section class="page-heading">
         <h1>Finanças</h1>
@@ -912,6 +917,74 @@
           } @empty { <p class="empty">Nenhuma compra registrada.</p> }
         }
         <button class="secondary" [disabled]="loading() || needsRefresh()" (click)="clearCardRequest()">Limpar formulários após conferir os registros</button>
+      </section>
+    }
+
+    @if (tab === 'goals') {
+      <section class="section goals-page">
+        <div class="item-heading"><div><small>PLANOS PARA O FUTURO</small><h1>Minhas metas e nossos sonhos</h1></div><button class="secondary" [disabled]="loading()" (click)="selectTab('home')">Voltar</button></div>
+        <p class="hint">As contribuições são anotações de planejamento. Não movimentam dinheiro, não alteram saldos e não constituem empréstimos. Metas compartilhadas e seu histórico ficam visíveis aos dois participantes, mesmo após desvincular.</p>
+        <div class="editor goal-editor">
+          <h3>Nova meta</h3>
+          <form #gf="ngForm" (ngSubmit)="createGoal()">
+            <label for="goalTitle">O que você quer conquistar?</label><input id="goalTitle" name="goalTitle" [(ngModel)]="goalForm.title" required minlength="2" maxlength="100" placeholder="Ex.: Viagem, reserva, casa">
+            <label for="goalTarget">Valor da meta (R$)</label><input id="goalTarget" name="goalTarget" type="number" min="0.01" max="999999999.99" step="0.01" [(ngModel)]="goalForm.target" required>
+            <label for="goalDueDate">Prazo (opcional)</label><input id="goalDueDate" name="goalDueDate" type="date" [(ngModel)]="goalForm.dueDate">
+            @if (couple()?.isLinked) {
+              <label class="goal-checkbox"><input type="checkbox" name="goalShared" [(ngModel)]="goalForm.shared"> Compartilhar com meu parceiro</label>
+            }
+            <button class="primary" [disabled]="gf.invalid || loading() || needsRefresh()">Criar meta</button>
+          </form>
+        </div>
+        @if (loading() && !goals()) { <p role="status">Carregando metas…</p> }
+        @if (goals(); as result) {
+          @for (goal of result.goals; track goal.id) {
+            <article class="goal-card">
+              <div class="item-heading"><div><small>{{ goal.shared ? 'Sonho compartilhado' : 'Meta individual' }}</small><h3>{{ goal.title }}</h3></div><span class="status">{{ !goal.writable ? 'Histórico' : goal.archived ? 'Arquivada' : goal.progress >= 100 ? 'Conquistada!' : 'Em andamento' }}</span></div>
+              @if (goal.dueDate) { <small>Prazo: {{ goal.dueDate | date:'dd/MM/yyyy':'UTC' }}</small> }
+              <div class="item-heading"><strong>{{ balanceHidden() ? '••••' : (goal.saved | currency:'BRL') }}</strong><small>{{ balanceHidden() ? '••••' : (goal.target | currency:'BRL') }}</small></div>
+              @if (!balanceHidden()) {
+                <div class="progress" role="progressbar" [attr.aria-label]="'Progresso de ' + goal.title" [attr.aria-valuenow]="goal.progress" aria-valuemin="0" aria-valuemax="100"><span [style.width.%]="chartWidth(goal.progress)"></span></div>
+                <small>{{ goal.progress }}% · Minha contribuição: {{ goal.ownSaved | currency:'BRL' }}</small>
+                @if (goal.shared) { <small>Contribuição do parceiro: {{ goal.saved - goal.ownSaved | currency:'BRL' }}</small> }
+              }
+              <div class="goal-actions">
+                @if (!goal.archived && goal.writable) {
+                  <button class="secondary" [disabled]="loading() || needsRefresh() || goal.saved >= goal.target" (click)="openGoalContribution(goal, false)">Contribuir</button>
+                  <button class="secondary" [disabled]="loading() || needsRefresh() || goal.ownSaved <= 0" (click)="openGoalContribution(goal, true)">Retirar valor próprio</button>
+                }
+                <button class="secondary" [disabled]="loading() || balanceHidden()" (click)="viewGoalHistory(goal.id)">Histórico</button>
+                @if (goal.owner && goal.writable) {
+                  <button class="secondary" [disabled]="loading() || needsRefresh()" (click)="archiveGoal(goal)">{{ goal.archived ? 'Reativar' : 'Arquivar' }}</button>
+                }
+              </div>
+              @if (goalContribution; as entry) {
+                @if (entry.id === goal.id && goal.writable && !goal.archived) {
+                  <form #gc="ngForm" (ngSubmit)="saveGoalContribution(goal)">
+                    <label [attr.for]="'goalAmount' + goal.id">{{ entry.withdrawal ? 'Retirada de valor reservado' : 'Valor reservado' }} (R$)</label>
+                    <input [id]="'goalAmount' + goal.id" name="amount" type="number" min="0.01" step="0.01" [(ngModel)]="entry.amount" required>
+                    <button class="primary" [disabled]="gc.invalid || loading() || needsRefresh()">Registrar</button>
+                    <button class="secondary" type="button" [disabled]="loading()" (click)="goalContribution = null">Cancelar</button>
+                  </form>
+                }
+              }
+              @if (goalHistory(); as history) {
+                @if (history.goalId === goal.id && !balanceHidden()) {
+                  <div class="history"><strong>Histórico de contribuições</strong>
+                    @for (event of history.entries; track event.id) {
+                      <div class="item-heading"><div>{{ event.mine ? 'Minha' : 'Parceiro' }} · {{ event.createdAt | date:'dd/MM/yyyy HH:mm' }}</div><strong>{{ event.withdrawal ? '−' : '+' }} {{ event.amount | currency:'BRL' }}</strong></div>
+                    } @empty { <p class="empty">Nenhum registro.</p> }
+                  </div>
+                }
+              }
+            </article>
+          } @empty { <p class="empty">Crie sua primeira meta para começar.</p> }
+          <div class="item-heading">
+            <button class="secondary" [disabled]="loading() || result.page <= 1" (click)="changeGoalPage(result.page - 1)">Anterior</button>
+            <small>Página {{ result.page }} · {{ result.total }} metas</small>
+            <button class="secondary" [disabled]="loading() || result.page * result.pageSize >= result.total" (click)="changeGoalPage(result.page + 1)">Próxima</button>
+          </div>
+        }
       </section>
     }
 
