@@ -34,6 +34,7 @@ public static class WalletQueries
                         t.Type == TransactionType.LoanRepaymentReceived
                             ? t.Amount
                             : t.Type == TransactionType.Expense ||
+                              t.Type == TransactionType.CardBillPayment ||
                               t.Type == TransactionType.TransferOut ||
                               t.Type == TransactionType.BalanceAdjustmentOut ||
                               t.Type == TransactionType.LoanSent ||
