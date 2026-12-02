@@ -1,11 +1,13 @@
 import json, urllib.request, urllib.error, uuid, io, zipfile, xml.etree.ElementTree as ET
+import os, subprocess, time, base64, hmac, hashlib, struct
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
 BASE="http://127.0.0.1:5088"
-def call(method,path,token=None,body=None,expected=(200,)):
+def call(method,path,token=None,body=None,expected=(200,),admin=None):
     headers={"Content-Type":"application/json"}
     if token: headers["Authorization"]="Bearer "+token
+    if admin: headers["X-Duo-Admin-Session"]=admin
     req=urllib.request.Request(BASE+path,data=json.dumps(body).encode() if body is not None else None,headers=headers,method=method)
     try:
         with urllib.request.urlopen(req,timeout=30) as response:
@@ -23,7 +25,7 @@ def account():
     return data["accessToken"],password
 
 a,pw=account()
-b,_=account()
+b,owner_pw=account()
 today=datetime.now(ZoneInfo("America/Sao_Paulo")).date()
 month=today.strftime("%Y-%m")
 wallet=call("POST","/api/wallets",a,{"name":"CI wallet","type":4,"initialBalance":100,"color":"#173d35"},(201,))
@@ -56,4 +58,56 @@ assert not call("GET","/api/account/support",b)
 call("GET","/api/admin/status",a,expected=(401,403,404))
 call("GET","/api/reports",expected=(401,))
 call("POST","/api/membership/checkout",a,{"plan":"individual","expectedMonthlyCents":1990},(503,))
-print("PASS: accounts, wallet, ownership, budget, alerts, report, XLSX, support idempotency, admin denial and disabled checkout")
+assert call("GET","/api/account/reminders",a)=={"enabled":False,"available":False}
+call("PUT","/api/account/reminders",a,{"enabled":True},(503,))
+call("PUT","/api/account/reminders",a,{"enabled":False},(204,))
+call("POST","/api/account/support/"+one["id"]+"/cancel",b,expected=(404,))
+call("POST","/api/account/support/"+one["id"]+"/cancel",a,expected=(204,))
+print("PASS: accounts, wallet, ownership, budget, alerts, report, XLSX, support idempotency, admin denial and disabled checkout, reminder opt-out and support cancellation")
+# Separate local server for owner-only operations. Credentials are ephemeral test fixtures.
+owner=call("GET","/api/auth/me",b)["userId"]
+target=call("GET","/api/auth/me",a)["userId"]
+# The disposable database's email flag is a test fixture, not a production bypass.
+subprocess.run(["psql","-h","localhost","-U","duo_test","-d","duo_release_test","-v","ON_ERROR_STOP=1",
+    "-c",'UPDATE "AspNetUsers" SET "EmailConfirmed"=true WHERE "DomainUserId" = '+ "'"+str(uuid.UUID(target))+"'"],
+    env={**os.environ,"PGPASSWORD":"local_ci_only"},check=True,stdout=subprocess.DEVNULL)
+request={"requestId":str(uuid.uuid4()),"kind":"deletion","message":"CI explicit deletion request","password":pw}
+ticket=call("POST","/api/account/support",a,request)
+secret=base64.b32encode(os.urandom(20)).decode()
+env={**os.environ,"Duo__Admin__Enabled":"true","Duo__Admin__OwnerUserId":owner,"Duo__Admin__TotpSecret":secret,
+    "Duo__Admin__AllowCourtesyPasses":"true","Duo__Admin__AllowAccountErasure":"true"}
+# The owner password is obtained from account() above, never logged.
+with open("/tmp/duo-ci-admin.log","w") as log:
+    process=subprocess.Popen(["dotnet","run","--project","backend/Duo.Api","--no-build","--no-launch-profile","--urls","http://127.0.0.1:5089"],env=env,stdout=log,stderr=subprocess.STDOUT)
+    try:
+        BASE="http://127.0.0.1:5089"
+        for _ in range(60):
+            try:
+                call("GET","/ready");break
+            except (OSError,AssertionError):time.sleep(1)
+        else:raise AssertionError("Admin test server not ready")
+        call("GET","/api/admin/status",a,expected=(401,403))
+        assert call("GET","/api/admin/status",b)["available"]
+        step=int(time.time())//30
+        digest=hmac.new(base64.b32decode(secret),struct.pack(">Q",step),hashlib.sha1).digest()
+        offset=digest[-1]&15
+        code=str((int.from_bytes(digest[offset:offset+4],"big")&0x7fffffff)%1000000).zfill(6)
+        unlocked=call("POST","/api/admin/unlock",b,{"password":owner_pw,"code":code})
+        admin=unlocked["token"]
+        reason="CI authorized administrative test"
+        call("POST","/api/admin/users/"+target+"/courtesy/grant",b,{"confirmUserId":target,"reason":reason,"days":30,"permanent":False},admin=admin)
+        assert call("GET","/api/membership/me",a)["kind"]=="courtesy"
+        call("POST","/api/admin/users/"+target+"/courtesy/revoke",b,{"confirmUserId":target,"reason":reason,"days":None,"permanent":False},admin=admin)
+        assert call("GET","/api/membership/me",a)["kind"]=="pilot"
+        queue=call("POST","/api/admin/support/list",b,{"reason":reason},admin=admin)
+        assert any(t["id"]==ticket["id"] for t in queue["tickets"])
+        call("POST","/api/admin/support/"+ticket["id"]+"/erase",a,{"confirmRequestId":ticket["id"],"reason":reason},(401,403))
+        call("POST","/api/admin/support/"+ticket["id"]+"/erase",b,{"confirmRequestId":ticket["id"],"reason":reason},admin=admin)
+        call("GET","/api/auth/me",a,expected=(401,))
+        assert call("GET","/api/auth/me",b)["userId"]==owner
+        print("PASS: owner MFA, unauthorized admin denial, courtesy grant/revoke, independent account erasure and session invalidation")
+    finally:
+        process.terminate()
+        try:process.wait(timeout=10)
+        except subprocess.TimeoutExpired:process.kill()
+
