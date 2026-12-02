@@ -3,6 +3,7 @@ using System.ComponentModel.DataAnnotations;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using Duo.Api.Helpers;
+using Duo.Api.Services;
 using Duo.Infrastructure.Identity;
 using Duo.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Authorization;
@@ -17,7 +18,7 @@ namespace Duo.Api.Controllers;
 [Authorize]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 [Route("api/account")]
-public sealed class AccountDataController(DuoDbContext db, SignInManager<ApplicationUser> signIn) : ControllerBase
+public sealed class AccountDataController(DuoDbContext db, SignInManager<ApplicationUser> signIn, PrivatePhotos photos) : ControllerBase
 {
     public sealed record ExportRequest([Required, StringLength(128)] string Password);
 
@@ -122,16 +123,23 @@ public sealed class AccountDataController(DuoDbContext db, SignInManager<Applica
                 b.Type, b.CategoryId, b.DueDate, b.Cancelled, b.CreatedAt, b.UpdatedAt })
             .ToListAsync(ct);
 
+        var avatar = await photos.ReadAsync(false, id, ct);
+        var linked = await membershipsQuery.Where(m => m.IsActive && m.Couple.IsActive &&
+            m.Couple.LinkedAt != null && m.Couple.Members.Count(x => x.IsActive && x.User.IsActive) == 2)
+            .Select(m => (Guid?)m.CoupleId).SingleOrDefaultAsync(ct);
+        var cover = linked.HasValue ? await photos.ReadAsync(true, linked.Value, ct) : null;
+
         await snapshot.CommitAsync(ct);
         Response.Headers["Content-Disposition"] = "attachment; filename=duo-meus-dados.json";
         return Ok(new
         {
-            formatVersion = 4, exportedAt = DateTime.UtcNow,
+            formatVersion = 5, exportedAt = DateTime.UtcNow,
             profile = new { profile.DomainUserId, profile.Name, profile.Email, profile.EmailConfirmed,
                 profile.ProfileImageUrl, profile.CreatedAt, profile.UpdatedAt },
             wallets, categories, transactions, relationships, loans, loanItems = items, loanEvents = events, scheduledBills = bills,
             cards, cardPurchases, cardInstallments, cardPayments,
             goals, goalContributions = contributions,
+            photos = new { profileJpegBase64 = avatar, coupleId = linked, coupleJpegBase64 = cover },
             scope = "Dados individuais e historicos de emprestimos e metas autorizados ao participante. Valores de terceiros compartilhados no painel nao sao incluidos."
         });
     }
