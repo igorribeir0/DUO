@@ -12,7 +12,8 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.IdentityModel.Tokens;
 
-var builder = WebApplication.CreateBuilder(args);
+var migrateOnly = args.Length == 1 && args[0] == "--duo-migrate";
+var builder = WebApplication.CreateBuilder(migrateOnly ? Array.Empty<string>() : args);
 
 // PostgreSQL
 
@@ -20,6 +21,30 @@ var connectionString = builder.Configuration
     .GetConnectionString("DefaultConnection")
     ?? throw new InvalidOperationException(
         "Connection string nao configurada.");
+
+// Explicit operational command, never invoked by normal web startup.
+// Only the three reviewed additive migrations are permitted on an existing database.
+if (migrateOnly)
+{
+    await using var db = new DuoDbContext(new DbContextOptionsBuilder<DuoDbContext>()
+        .UseNpgsql(connectionString).Options);
+    var applied = (await db.Database.GetAppliedMigrationsAsync()).ToArray();
+    var pending = (await db.Database.GetPendingMigrationsAsync()).ToArray();
+    var allowed = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "20261202123016_PublicReleaseV1",
+        "20261202140915_PlanningSupportV1",
+        "20261202143155_ReminderPreferencesV1"
+    };
+    if (!applied.Contains("20261130202802_InitialCreate") || pending.Any(m => !allowed.Contains(m)))
+        throw new InvalidOperationException("Schema inicial ausente ou migration nao autorizada.");
+    if (pending.Length != 0)
+        await db.Database.MigrateAsync();
+    if ((await db.Database.GetPendingMigrationsAsync()).Any())
+        throw new InvalidOperationException("Schema incompleto.");
+    Console.WriteLine("DUO: schema atualizado.");
+    return;
+}
 
 builder.Services.AddInfrastructure(connectionString);
 
