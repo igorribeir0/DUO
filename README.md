@@ -36,3 +36,7 @@ Nome solicitado para o serviço esportivo proposto: **Tips Exclusivas de Apostas
 ## Navegação e acessibilidade
 
 Menu responsivo com abertura por botão, fechamento via Escape e links para todas as seções. Contagem de resultados e limpeza de filtros. A navegação e os controles interativos ainda exigem validação em navegador real; a suíte HTTP verifica a presença do markup.
+
+## Demonstração interativa
+
+Comparador educacional de partidas encerradas fictícias, com seleção de dois exemplos, placar e tabela de estatísticas. Nenhum dado ao vivo, previsão ou recomendação de apostas. A interação precisa de validação em navegador real.

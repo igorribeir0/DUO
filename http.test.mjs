@@ -25,3 +25,5 @@ test('configuration and repository files are not served',async()=>{for(const pat
 test('Portuguese brand and plan equivalents',async()=>{const html=await(await fetch(base)).text();assert.match(html,/PULSO DIGITAL/);assert.ok(!html.includes('Pulso Labs'));assert.ok(!html.includes('PULSO LABS'));assert.ok(html.includes('R$ 39,98 por mês'));assert.ok(html.includes('R$ 33,33 por mês'));});
 
 test('accessible mobile menu and search reset markup',async()=>{const html=await(await fetch(base)).text();assert.match(html,/id="main-nav"/);assert.match(html,/id="menu-toggle"[^>]*aria-expanded="false"[^>]*aria-controls="main-nav"/);assert.match(html,/id="reset-filter"/);assert.match(html,/id="results-count" role="status"/);});
+
+test('educational sports demonstration is present and clearly fictional',async()=>{const html=await(await fetch(base)).text();assert.match(html,/id="demonstracao"/);assert.match(html,/id="demo-match"/);assert.match(html,/DADOS FICTÍCIOS/);assert.match(html,/Não contém previsões/);});
