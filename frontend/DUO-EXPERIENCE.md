@@ -28,9 +28,8 @@ Microinterações respeitam prefers-reduced-motion.
 - Login com apresentação de marca em desktop, formulário responsivo.
 - Saldo em destaque, ações rápidas e resultado mensal com fluxo real de caixa.
 - Atalhos para metas, contas, cartões, casal e Insights.
-- Identidade DUO Plus dourada, oferta contextual e comparação de planos.
-- Comparação é conceitual: não cobra, não promete funcionalidades pendentes,
-  não bloqueia funcionalidades disponíveis e não atribui preço fictício.
+- Identidade dourada para o combo Casal e os passes Premium; comparação dos planos pagos.
+- Comparação Individual (uma conta) e Casal (duas contas com desconto), sem plano Free. Valores configuráveis; checkout indisponível enquanto a integração de cobrança não existir. A cortesia é um passe individual independente da cobrança.
 - Perfis e foto do casal permanecem sujeitos à autorização existente.
 - Exportação de dados e recursos de segurança não são benefícios pagos.
 
@@ -40,7 +39,7 @@ com usuários. Criar assinatura, gestão e cancelamento, provedor de pagamento,
 webhooks autenticados/idempotentes e verificação server-side de direitos.
 Não usar cobrança, checkout simulado, desconto falso ou escassez inventada.
 Métricas futuras: conclusão de cadastro, primeira carteira, primeiro lançamento,
-visitas voluntárias ao Plus e conversão real. Não registrar valores, tokens,
+visitas voluntárias aos planos e conversão real. Não registrar valores, tokens,
 descrições financeiras ou dados sensíveis em analytics.
 
 ## Verificação
