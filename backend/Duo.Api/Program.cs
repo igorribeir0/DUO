@@ -117,6 +117,9 @@ builder.Services.AddScoped<JwtTokenService>();
 builder.Services.AddSingleton<AccountMailThrottle>();
 
 builder.Services.AddSingleton<PrivatePhotos>();
+builder.Services.AddHttpClient<StripeBilling>(client => client.Timeout = TimeSpan.FromSeconds(12))
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+builder.Services.AddScoped<BillingAccess>();
 builder.Services.AddSingleton<OwnerAdmin>();
 builder.Services.AddAuthorization(options =>
 {
@@ -159,6 +162,9 @@ builder.Services.AddRateLimiter(options =>
     options.AddPolicy("admin-unlock", context => RateLimitPartition.GetFixedWindowLimiter(
         context.User.FindFirst(JwtRegisteredClaimNames.Sub)?.Value ?? context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 5, Window = TimeSpan.FromMinutes(5), QueueLimit = 0, AutoReplenishment = true }));
+    options.AddPolicy("billing-action", context => RateLimitPartition.GetFixedWindowLimiter(
+        context.User.FindFirst(JwtRegisteredClaimNames.Sub)?.Value ?? context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 5, Window = TimeSpan.FromMinutes(1), QueueLimit = 0, AutoReplenishment = true }));
     options.AddPolicy("membership", context => RateLimitPartition.GetFixedWindowLimiter(
         context.User.FindFirst(JwtRegisteredClaimNames.Sub)?.Value ?? context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 30, Window = TimeSpan.FromMinutes(1), QueueLimit = 0, AutoReplenishment = true }));
@@ -223,6 +229,34 @@ app.UseAuthentication();
 app.UseRateLimiter();
 
 app.UseAuthorization();
+
+// Subscription enforcement is opt-in only after billing validation.
+// Unpaid accounts retain read-only history, account security and privacy controls.
+app.Use(async (context, next) =>
+{
+    var path = context.Request.Path;
+    var method = context.Request.Method;
+    var exempt = !path.StartsWithSegments("/api") ||
+        HttpMethods.IsGet(method) || HttpMethods.IsHead(method) || HttpMethods.IsOptions(method) ||
+        path.StartsWithSegments("/api/auth") || path.StartsWithSegments("/api/account") ||
+        path.StartsWithSegments("/api/membership") || path.StartsWithSegments("/api/admin") ||
+        (HttpMethods.IsDelete(method) && path.StartsWithSegments("/api/photos")) ||
+        (HttpMethods.IsPut(method) && path.Equals(new PathString("/api/couples/privacy"), StringComparison.OrdinalIgnoreCase)) ||
+        (HttpMethods.IsPost(method) && (path.Equals(new PathString("/api/couples/cancel"), StringComparison.OrdinalIgnoreCase) ||
+            (path.StartsWithSegments("/api/couples") && path.Value!.EndsWith("/end", StringComparison.OrdinalIgnoreCase))));
+    if (!exempt && context.User.Identity?.IsAuthenticated == true)
+    {
+        var access = context.RequestServices.GetRequiredService<BillingAccess>();
+        if (!Guid.TryParse(context.User.FindFirst(JwtRegisteredClaimNames.Sub)?.Value, out var id) ||
+            !await access.CanUse(id, context.RequestAborted))
+        {
+            context.Response.StatusCode = 402;
+            await context.Response.WriteAsJsonAsync(new { message = "Ative ou renove sua assinatura para realizar novas operacoes. Consulte Planos.", code = "SUBSCRIPTION_REQUIRED" }, context.RequestAborted);
+            return;
+        }
+    }
+    await next();
+});
 
 app.MapControllers();
 
