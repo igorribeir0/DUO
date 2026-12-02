@@ -1,10 +1,11 @@
-<main class="app">
+<main class="app" [class.auth-layout]="!dashboard()" [class.home-layout]="dashboard() && tab === 'home'">
 
   @if (dashboard(); as data) {
 
     <header class="topbar">
       <div class="brand brand-lockup"><img src="duo-mark.svg" alt="" width="38" height="38"><span class="wordmark">duo<i>.</i></span></div>
       <div class="header-actions">
+        <button type="button" class="plus-nav" [class.selected]="tab === 'plus'" [attr.aria-pressed]="tab === 'plus'" [disabled]="loading()" (click)="selectTab('plus')"><span aria-hidden="true">✦</span> <span>Planos</span></button>
         <button class="text-action" [disabled]="loading()" (click)="reload()" aria-label="Atualizar dados" title="Atualizar dados">
           <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 0-14-5L3 9m0-6v6h6M4 13a8 8 0 0 0 14 5l3-3m0 6v-6h-6"/></svg>
         </button>
@@ -23,32 +24,43 @@
     @if (notice()) { <p class="notice" role="status">{{ notice() }}</p> }
     @if (error()) { <p class="error feedback" role="alert">{{ error() }}</p> }
 
+    @if (membership(); as access) {
+      @if (access.requiresSubscription && !access.canUse && tab !== 'plus') {
+        <div class="plus-banner" role="status"><div><small class="plus-kicker">ACESSO PENDENTE</small><h3>Ative sua assinatura</h3><p>Seu histórico continua disponível. Ative uma assinatura ou passe de cortesia para registrar novas operações.</p></div><button [disabled]="loading()" (click)="selectTab('plus')">Ver planos</button></div>
+      }
+    }
     @if (needsRefresh()) {
       <p class="error">Atualize os dados e confira o histórico antes de realizar outra operação.</p>
     }
 
     @if (tab === 'home' || tab === 'finance') {
     @if (tab === 'home') {
-    <section class="greeting">
-      <small>MINHA VIDA FINANCEIRA</small>
-      <h1>Olá, {{ firstName }}!</h1>
-      <p>Cuide do presente. Construa o futuro.</p>
+    <section class="greeting personal-greeting">
+      <div>
+        <small>MINHA VIDA FINANCEIRA</small>
+        <h1>Olá, {{ firstName }}!</h1>
+        <p>Pequenas escolhas, grandes conquistas.</p>
+      </div>
+      <button type="button" class="avatar-button" (click)="selectTab('account')" [disabled]="loading()" aria-label="Abrir meu perfil">
+        @if (avatarSrc; as src) { <img [src]="src" alt=""> }
+        @else { <span>{{ initials(userName()) }}</span> }
+      </button>
     </section>
 
     <section class="balance-card">
       <div class="balance-top"><small>Saldo disponível</small><button type="button" class="balance-toggle" [attr.aria-pressed]="balanceHidden()" [attr.aria-label]="balanceHidden() ? 'Mostrar saldo total' : 'Ocultar saldo total'" (click)="toggleBalance()"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg><span>{{ balanceHidden() ? 'Mostrar' : 'Ocultar' }}</span></button></div>
       <h2>{{ balanceHidden() ? '••••••' : (data.totalBalance | currency:'BRL') }}</h2>
-      <small class="balance-period">Resumo mensal · {{ data.month }}</small>
+      <small class="balance-period">Saldo das carteiras · {{ data.month }}</small>
 
       <div class="balance-details">
         <div>
           <small>Receitas do mês</small>
-          <strong>{{ data.income | currency:'BRL' }}</strong>
+          <strong>{{ balanceHidden() ? '••••' : (data.income | currency:'BRL') }}</strong>
         </div>
 
         <div>
           <small>Despesas do mês</small>
-          <strong>{{ data.expenses | currency:'BRL' }}</strong>
+          <strong>{{ balanceHidden() ? '••••' : (data.expenses | currency:'BRL') }}</strong>
         </div>
       </div>
     </section>
@@ -63,6 +75,8 @@
         <button [class.active]="financeView === 'statement'" [attr.aria-current]="financeView === 'statement' ? 'page' : null" [disabled]="loading()" (click)="selectFinance('statement')">Extrato</button>
         <button [class.active]="financeView === 'wallets'" [attr.aria-current]="financeView === 'wallets' ? 'page' : null" [disabled]="loading()" (click)="selectFinance('wallets')">Carteiras</button>
         <button [class.active]="financeView === 'categories'" [attr.aria-current]="financeView === 'categories' ? 'page' : null" [disabled]="loading()" (click)="selectFinance('categories')">Categorias</button>
+        <button [disabled]="loading()" (click)="selectTab('cards')">Cartões</button>
+        <button [disabled]="loading()" (click)="selectTab('insights')">Evolução</button>
       </nav>
     }
 
@@ -72,6 +86,42 @@
       <button class="secondary" [disabled]="loading() || needsRefresh()" (click)="openPanel('transaction', 2)"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m7 17 10-10M7 7h10v10"/></svg><span>Despesa</span></button>
       <button class="secondary" [disabled]="loading() || needsRefresh()" (click)="openPanel('transfer')"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h16m-4-4 4 4-4 4M21 16H5m4-4-4 4 4 4"/></svg><span>Transferir</span></button>
     </div>
+    }
+
+    @if (tab === 'home') {
+      <section class="home-overview" aria-label="Resumo e ferramentas financeiras">
+        <article class="month-story">
+          <div class="story-heading"><div><small class="eyebrow">SEU MÊS EM PERSPECTIVA</small><h3>{{ data.income === 0 && data.expenses === 0 ? 'Um novo começo' : 'Seu resultado até aqui' }}</h3></div><span class="story-mark" aria-hidden="true">↗</span></div>
+          @if (data.income === 0 && data.expenses === 0) {
+            <p>Registre suas movimentações para acompanhar seu progresso de verdade.</p>
+          } @else {
+            <div class="story-number" [class.negative]="data.monthlyResult < 0">{{ balanceHidden() ? '••••••' : (data.monthlyResult | currency:'BRL') }}</div>
+            <p>Receitas menos despesas registradas neste mês.</p>
+            @if (!balanceHidden()) {
+              <div class="cashflow-track" role="img" [attr.aria-label]="'Receitas representam ' + cashflowShare(data.income, data.expenses).toFixed(0) + '% do fluxo registrado'">
+                <span [style.width.%]="cashflowShare(data.income, data.expenses)"></span>
+              </div>
+              <div class="cashflow-key"><span><i></i>Receitas</span><span><i></i>Despesas</span></div>
+            }
+          }
+          <button type="button" class="story-link" [disabled]="loading()" (click)="selectTab('insights')">Ver minha evolução <span aria-hidden="true">→</span></button>
+        </article>
+        <div class="toolbox">
+          <div class="toolbox-heading"><small class="eyebrow">MEU ESPAÇO</small><h3>O que vamos organizar?</h3></div>
+          <div class="tool-grid">
+            <button type="button" class="tool-tile" [disabled]="loading()" (click)="selectTab('goals')"><span class="tool-symbol mint" aria-hidden="true">◎</span><strong>Minhas metas</strong><small>Sonhos e progresso</small></button>
+            <button type="button" class="tool-tile" [disabled]="loading()" (click)="selectTab('bills')"><span class="tool-symbol amber" aria-hidden="true">▦</span><strong>Contas</strong><small>Seus vencimentos</small></button>
+            <button type="button" class="tool-tile" [disabled]="loading()" (click)="selectTab('cards')"><span class="tool-symbol blue" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 10h18m-5 5h2"/></svg></span><strong>Cartões</strong><small>Compras e faturas</small></button>
+            <button type="button" class="tool-tile" [disabled]="loading()" (click)="selectTab('couple')"><span class="tool-symbol rose" aria-hidden="true">♡</span><strong>A dois</strong><small>Planos em comum</small></button>
+            <button type="button" class="tool-tile" [disabled]="loading()" (click)="selectTab('planning')"><span class="tool-symbol mint" aria-hidden="true">◎</span><strong>Planejamento</strong><small>Orçamentos e alertas</small></button>
+            <button type="button" class="tool-tile" [disabled]="loading()" (click)="selectTab('reports')"><span class="tool-symbol blue" aria-hidden="true">▤</span><strong>Relatórios</strong><small>Seu mês em PDF e Excel</small></button>
+          </div>
+        </div>
+      </section>
+      <section class="plus-banner" aria-label="Conheça o DUO Plus">
+        <div><small class="plus-kicker">✦ ASSINATURAS DUO · EM PREPARAÇÃO</small><h3>Mais espaço para os seus planos.</h3><p>Uma assinatura para você ou duas contas com desconto no combo Casal.</p></div>
+        <button type="button" [disabled]="loading()" (click)="selectTab('plus')">Conhecer os planos <span aria-hidden="true">→</span></button>
+      </section>
     }
 
     @if (tab === 'finance' && panel) {
@@ -360,12 +410,27 @@
     <section class="section">
       <h3>Nosso espaço</h3>
 
-      <article class="couple-card">
+      <article class="couple-card personalized-couple" [class.has-cover]="coverSrc">
+        @if (coverSrc; as src) {
+          <img class="couple-cover" [src]="src" alt="Foto escolhida pelo casal">
+        }
+        <div class="couple-copy">
         <small>VIDA A DOIS</small>
 
         @if (couple()?.isLinked) {
           <h2>{{ couple()?.name }}</h2>
-          <p>Contas vinculadas com privacidade.</p>
+          <p>Construindo uma vida juntos, no nosso ritmo.</p>
+          <div class="couple-avatars">
+            @for (member of couple()?.members ?? []; track member.userId) {
+              <div class="member-avatar" [attr.aria-label]="member.name">
+                @if (memberAvatar(member); as src) { <img [src]="src" alt=""> }
+                @else { <span>{{ initials(member.name) }}</span> }
+              </div>
+            }
+            @if (linkedDays !== null) {
+              <span class="together-pill">{{ linkedDays === 0 ? 'Nosso primeiro dia no DUO' : linkedDays + ' dias conectados no DUO' }}</span>
+            }
+          </div>
         } @else {
           <h2>Modo casal</h2>
           <p>
@@ -377,15 +442,37 @@
         @if (tab === 'home') {
           <button class="secondary" [disabled]="loading()" (click)="selectTab('couple')">{{ couple()?.isLinked ? 'Ver nosso espaço →' : 'Configurar modo casal →' }}</button>
         }
+        </div>
       </article>
     </section>
 
     @if (tab === 'couple') {
       <section class="editor">
         @if (couple()?.isLinked) {
-          <h3>Integrantes</h3>
-          @for (member of couple()?.members ?? []; track member.userId) {
-            <p>{{ member.name }} {{ member.isMe ? '(você)' : '' }}</p>
+          <h3>Nosso espaço, do nosso jeito</h3>
+          <div class="member-list">
+            @for (member of couple()?.members ?? []; track member.userId) {
+              <div class="member-row"><div class="member-avatar">
+                @if (memberAvatar(member); as src) { <img [src]="src" alt=""> }
+                @else { <span>{{ initials(member.name) }}</span> }
+              </div><span>{{ member.name }} {{ member.isMe ? '(você)' : '' }}</span></div>
+            }
+          </div>
+          @if (photos()?.enabled) {
+            <div class="photo-settings">
+              <p class="hint">Escolham uma foto para o espaço de vocês. Apenas os dois integrantes do vínculo atual podem consultá-la. Qualquer um pode remover ou substituir a imagem.</p>
+              <label class="photo-picker" for="couplePhoto">Escolher foto do casal</label>
+              <input class="photo-input" id="couplePhoto" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" [disabled]="loading() || photoBusy() || needsRefresh()" (change)="preparePhoto($event, 'couple')">
+              @if (photoDraft; as draft) {
+                @if (draft.kind === 'couple') {
+                  <img class="photo-preview cover-preview" [src]="draft.preview" alt="Prévia da foto do casal">
+                  <button class="primary" [disabled]="loading() || needsRefresh()" (click)="savePhoto()">Salvar foto</button>
+                  <button class="secondary" [disabled]="loading()" (click)="discardPhoto()">Cancelar</button>
+                }
+              }
+              @if (coverSrc) { <button class="text-action" [disabled]="loading() || needsRefresh()" (click)="removePhoto('couple')">Remover foto</button> }
+              @if (photoBusy()) { <p class="hint" role="status">Preparando foto...</p> }
+            </div>
           }
           <h3>Resumo financeiro do casal</h3>
           <p class="hint">Os saldos são atuais; receitas e despesas correspondem ao mês indicado. Apenas os totais autorizados pelo parceiro são exibidos.</p>
@@ -436,6 +523,7 @@
           @if (invitation(); as invite) {
             <label for="inviteCode">Código para compartilhar em privado</label>
             <textarea id="inviteCode" readonly [value]="invite.token" rows="3"></textarea>
+            <button type="button" class="secondary" [disabled]="loading()" (click)="copyInvitation()">Copiar convite</button>
             <p class="hint">Expira em {{ invite.expiresAt | date:'dd/MM/yyyy HH:mm' }}. Copie antes de sair da sessão.</p>
           } @else {
             <p class="hint">Se você perdeu o código, cancele o convite pendente e crie outro.</p>
@@ -732,11 +820,627 @@
 
     }
 
+    @if (tab === 'insights') {
+      <section class="section insights-page">
+        <div class="item-heading insight-heading">
+          <div><small>MINHA EVOLUÇÃO</small><h1>Seu dinheiro, sua história.</h1><p>Entenda o caminho que você está construindo.</p></div>
+          <button class="secondary" [disabled]="loading()" (click)="selectTab('home')">Voltar</button>
+        </div>
+        @if (insightsMessage()) {
+          <p class="error" role="alert">{{ insightsMessage() }}</p>
+          <button class="secondary" [disabled]="loading()" (click)="reload()">Tentar novamente</button>
+        }
+        @if (loading() && !insights()) { <p role="status">Preparando sua retrospectiva…</p> }
+        @if (insights(); as report) {
+          <div class="insight-period">
+            <button class="secondary" aria-label="Mês anterior" [disabled]="loading() || report.month === '1900-01'" (click)="shiftInsightsMonth(-1)">‹</button>
+            <div><strong>{{ monthLabel(report.month) }}</strong><small>{{ report.focus.isPartial ? 'Mês em andamento' : 'Mês concluído' }}</small></div>
+            <button class="secondary" aria-label="Próximo mês" [disabled]="loading() || report.month >= report.currentMonth" (click)="shiftInsightsMonth(1)">›</button>
+          </div>
+          <div class="insight-hero">
+            <div class="item-heading"><small>RESULTADO DO PERÍODO</small><button class="insight-visibility" type="button" [attr.aria-pressed]="balanceHidden()" (click)="toggleBalance()">{{ balanceHidden() ? 'Mostrar valores' : 'Ocultar valores' }}</button></div>
+            <h2>{{ balanceHidden() ? '••••••' : (report.focus.result | currency:'BRL') }}</h2>
+            @if (!balanceHidden()) {
+              <p>{{ report.focus.entryCount === 0 ? 'Nenhum registro de receita ou despesa neste mês.' : report.focus.result > 0 ? 'Suas receitas superaram suas despesas registradas.' : report.focus.result < 0 ? 'Suas despesas registradas superaram suas receitas.' : 'Receitas e despesas registradas se equilibraram.' }}</p>
+            }
+            <div class="insight-hero-grid">
+              <div><small>Receitas</small><strong>{{ balanceHidden() ? '••••' : (report.focus.income | currency:'BRL') }}</strong></div>
+              <div><small>Despesas</small><strong>{{ balanceHidden() ? '••••' : (report.focus.expenses | currency:'BRL') }}</strong></div>
+            </div>
+            @if (!balanceHidden() && report.focus.savingsRate !== null) {
+              <small>Resultado sobre a receita: {{ report.focus.savingsRate }}%</small>
+            }
+          </div>
+          <p class="hint">O resultado é a diferença entre receitas e despesas registradas, não o saldo da conta. Transferências, empréstimos e ajustes de saldo não entram no cálculo.</p>
+          @if (!balanceHidden()) {
+            <div class="insight-card">
+              <h3>Seu ritmo nos últimos meses</h3>
+              <div class="insight-legend"><span><i class="insight-income"></i>Receitas</span><span><i class="insight-expense"></i>Despesas</span></div>
+              @for (month of report.months; track month.month) {
+                <div class="insight-month">
+                  <div class="item-heading"><strong>{{ monthLabel(month.month, true) }}{{ month.isPartial ? ' · parcial' : '' }}</strong><small>{{ month.entryCount === 0 ? 'Sem registros' : (month.result | currency:'BRL') }}</small></div>
+                  <div class="insight-bar-line"><div class="insight-track"><span class="insight-income" [style.width.%]="insightWidth(month.income)"></span></div><small>{{ month.income | currency:'BRL' }}</small></div>
+                  <div class="insight-bar-line"><div class="insight-track"><span class="insight-expense" [style.width.%]="insightWidth(month.expenses)"></span></div><small>{{ month.expenses | currency:'BRL' }}</small></div>
+                </div>
+              }
+            </div>
+            @if (report.previous; as previous) {
+              @if (!report.focus.isPartial && report.focus.entryCount > 0 && previous.entryCount > 0) {
+                <div class="insight-card">
+                  <h3>Comparação com o mês anterior</h3>
+                  <p>Resultado em {{ monthLabel(previous.month, true) }}: <strong>{{ previous.result | currency:'BRL' }}</strong></p>
+                  <p>Variação do resultado: <strong>{{ report.focus.result - previous.result | currency:'BRL' }}</strong></p>
+                  <small class="hint">Compara os valores registrados em dois meses concluídos.</small>
+                </div>
+              }
+            }
+            <div class="insight-card">
+              <h3>Para onde foi seu dinheiro?</h3>
+              @for (category of report.topCategories; track $index) {
+                <div class="insight-category">
+                  <div class="item-heading"><strong>{{ category.name }}</strong><span>{{ category.amount | currency:'BRL' }}</span></div>
+                  <div class="insight-track"><span [style.background]="categoryColor($index)" [style.width.%]="chartWidth(category.percentage)"></span></div>
+                  <small>{{ category.percentage }}% das despesas registradas</small>
+                </div>
+              } @empty { <p class="empty">Nenhuma despesa registrada neste mês.</p> }
+              @if (report.topCategories.length > 0) { <small class="hint">Até cinco categorias com maior despesa.</small> }
+            </div>
+            <div class="insight-card">
+              <h3>Pequenas conquistas, grandes passos</h3>
+              <p class="hint">Marcos calculados dentro do período exibido. Mudam quando os lançamentos ou o período mudam.</p>
+              @for (achievement of achievementCards; track achievement.id) {
+                <div class="insight-achievement" [class.earned]="report.achievements.includes(achievement.id)">
+                  <span class="achievement-icon" aria-hidden="true">{{ achievement.icon }}</span>
+                  <div><strong>{{ achievement.title }}</strong><small>{{ achievement.description }}</small></div>
+                  <span class="achievement-status">{{ report.achievements.includes(achievement.id) ? 'Conquistado' : 'Em progresso' }}</span>
+                </div>
+              }
+            </div>
+          } @else {
+            <p class="hint">Gráficos, categorias e conquistas ficam ocultos enquanto os valores estiverem ocultos.</p>
+          }
+          <p class="hint">Retrospectiva individual · seus registros confirmados · não compartilhada automaticamente.</p>
+        }
+      </section>
+    }
+
+    @if (tab === 'cards') {
+      <section class="section">
+        <div class="item-heading"><h1 class="page-title">Cartões de crédito</h1><button class="secondary" [disabled]="loading()" (click)="selectTab('finance')">Finanças</button></div>
+        <p class="hint">Controle manual em reais. As compras comprometem o limite; somente a fatura paga movimenta a carteira e entra nas despesas do mês de pagamento.</p>
+        <div class="editor">
+          <details [open]="creditCards().length === 0">
+            <summary>Novo cartão</summary>
+            <form #cf="ngForm" (ngSubmit)="createCreditCard()">
+              <label for="cardName">Apelido do cartão</label>
+              <input id="cardName" name="cardName" [(ngModel)]="cardForm.name" required maxlength="100" placeholder="Ex.: Nubank">
+              <label for="creditLimit">Limite total (R$)</label>
+              <input id="creditLimit" name="creditLimit" type="number" [(ngModel)]="cardForm.creditLimit" required min="0.01" step="0.01">
+              <label for="dueDay">Dia do vencimento</label>
+              <input id="dueDay" name="dueDay" type="number" [(ngModel)]="cardForm.dueDay" required min="1" max="31" step="1">
+              <button class="primary" [disabled]="cf.invalid || loading() || needsRefresh()">Cadastrar cartão</button>
+            </form>
+          </details>
+        </div>
+        @if (creditCards().length) {
+          <label for="selectedCard">Meu cartão</label>
+          <select id="selectedCard" [ngModel]="selectedCardId" (ngModelChange)="selectCard($event)" [disabled]="loading()">
+            @for (card of creditCards(); track card.id) { <option [value]="card.id">{{ card.name }}</option> }
+          </select>
+        }
+        @if (selectedCard; as card) {
+          <article class="balance-card">
+            <small>{{ card.name }} · vence dia {{ card.dueDay }}</small>
+            <h2>{{ card.available | currency:'BRL' }}</h2>
+            <small>Limite disponível</small>
+            <div class="balance-details"><div><small>Limite total</small><strong>{{ card.creditLimit | currency:'BRL' }}</strong></div>
+              <div><small>Comprometido</small><strong>{{ card.outstanding | currency:'BRL' }}</strong></div></div>
+          </article>
+          <div class="editor">
+            <details>
+              <summary>Registrar compra</summary>
+              <form #cpf="ngForm" (ngSubmit)="createCardPurchase()">
+                <label for="cardDescription">Descrição</label>
+                <input id="cardDescription" name="cardDescription" [(ngModel)]="purchaseForm.description" required maxlength="250">
+                <label for="cardAmount">Valor total (R$)</label>
+                <input id="cardAmount" name="cardAmount" type="number" [(ngModel)]="purchaseForm.amount" required min="0.01" step="0.01">
+                <label for="cardInstallments">Quantidade de parcelas (1 a 36)</label>
+                <input id="cardInstallments" name="cardInstallments" type="number" [(ngModel)]="purchaseForm.installments" required min="1" max="36" step="1">
+                <label for="cardDate">Data da compra</label>
+                <input id="cardDate" name="cardDate" type="date" [(ngModel)]="purchaseForm.purchaseDate" required>
+                <label for="firstBillMonth">Mês da primeira fatura (AAAA-MM)</label>
+                <input id="firstBillMonth" name="firstBillMonth" type="month" [(ngModel)]="purchaseForm.firstBillMonth" required placeholder="2026-12">
+                <p class="hint">Confira a fatura no aplicativo do banco e informe o primeiro mês. O DUO distribui as parcelas seguintes automaticamente, sem juros adicionais. Não informe dados do cartão.</p>
+                <button class="primary" [disabled]="cpf.invalid || loading() || needsRefresh()">Registrar compra</button>
+              </form>
+            </details>
+          </div>
+          <h3>Faturas</h3>
+          <label for="billWallet">Carteira usada para pagar a fatura</label>
+          <select id="billWallet" [(ngModel)]="billWalletId" [disabled]="loading()">
+            <option value="">Selecione uma carteira</option>
+            @for (wallet of data.wallets; track wallet.id) { <option [value]="wallet.id">{{ wallet.name }}</option> }
+          </select>
+          @for (bill of card.bills; track bill.month) {
+            <article class="item">
+              <div class="item-content"><strong>{{ bill.month.slice(0, 7) }} · {{ bill.amount | currency:'BRL' }}</strong>
+                <small>Vencimento: {{ bill.dueDate }} · {{ bill.isPaid ? 'Paga' : 'Em aberto' }}</small></div>
+              @if (bill.isPaid) {
+                <button class="secondary" [disabled]="loading() || needsRefresh()" (click)="cancelCardPayment(bill)">Corrigir pagamento</button>
+              } @else {
+                <button class="secondary" [disabled]="loading() || needsRefresh() || !billWalletId" (click)="payCardBill(bill)">Registrar pagamento integral</button>
+              }
+            </article>
+          } @empty { <p class="empty">Nenhuma fatura registrada.</p> }
+          <h3>Compras</h3>
+          @for (purchase of cardPurchases(); track purchase.id) {
+            <article class="loan-card">
+              <details>
+                <summary>{{ purchase.description }} · {{ purchase.amount | currency:'BRL' }}</summary>
+                <p class="hint">{{ purchase.purchaseDate }} · {{ purchase.isCancelled ? 'Cancelada' : 'Registrada' }}</p>
+                @for (installment of purchase.installments; track installment.number) {
+                  <div class="item"><small>{{ installment.number }}/{{ purchase.installments.length }} · {{ installment.billMonth.slice(0, 7) }}</small>
+                    <strong>{{ installment.amount | currency:'BRL' }}</strong><small>{{ purchase.isCancelled ? 'Cancelada' : installment.isPaid ? 'Paga' : 'Em aberto' }}</small></div>
+                }
+                @if (canCancelCardPurchase(purchase)) {
+                  <button class="secondary" [disabled]="loading() || needsRefresh()" (click)="cancelCardPurchase(purchase)">Cancelar registro</button>
+                }
+              </details>
+            </article>
+          } @empty { <p class="empty">Nenhuma compra registrada.</p> }
+        }
+        <button class="secondary" [disabled]="loading() || needsRefresh()" (click)="clearCardRequest()">Limpar formulários após conferir os registros</button>
+      </section>
+    }
+
+    @if (tab === 'goals') {
+      <section class="section goals-page">
+        <div class="item-heading"><div><small>PLANOS PARA O FUTURO</small><h1>Minhas metas e nossos sonhos</h1></div><button class="secondary" [disabled]="loading()" (click)="selectTab('home')">Voltar</button></div>
+        <p class="hint">As contribuições são anotações de planejamento. Não movimentam dinheiro, não alteram saldos e não constituem empréstimos. Metas compartilhadas e seu histórico ficam visíveis aos dois participantes, mesmo após desvincular.</p>
+        <div class="editor goal-editor">
+          <h3>Nova meta</h3>
+          <form #gf="ngForm" (ngSubmit)="createGoal()">
+            <label for="goalTitle">O que você quer conquistar?</label><input id="goalTitle" name="goalTitle" [(ngModel)]="goalForm.title" required minlength="2" maxlength="100" placeholder="Ex.: Viagem, reserva, casa">
+            <label for="goalTarget">Valor da meta (R$)</label><input id="goalTarget" name="goalTarget" type="number" min="0.01" max="999999999.99" step="0.01" [(ngModel)]="goalForm.target" required>
+            <label for="goalDueDate">Prazo (opcional)</label><input id="goalDueDate" name="goalDueDate" type="date" [(ngModel)]="goalForm.dueDate">
+            @if (couple()?.isLinked) {
+              <label class="goal-checkbox"><input type="checkbox" name="goalShared" [(ngModel)]="goalForm.shared"> Compartilhar com meu parceiro</label>
+            }
+            <button class="primary" [disabled]="gf.invalid || loading() || needsRefresh()">Criar meta</button>
+          </form>
+        </div>
+        @if (loading() && !goals()) { <p role="status">Carregando metas…</p> }
+        @if (goals(); as result) {
+          @for (goal of result.goals; track goal.id) {
+            <article class="goal-card">
+              <div class="item-heading"><div><small>{{ goal.shared ? 'Sonho compartilhado' : 'Meta individual' }}</small><h3>{{ goal.title }}</h3></div><span class="status">{{ !goal.writable ? 'Histórico' : goal.archived ? 'Arquivada' : goal.progress >= 100 ? 'Conquistada!' : 'Em andamento' }}</span></div>
+              @if (goal.dueDate) { <small>Prazo: {{ goal.dueDate | date:'dd/MM/yyyy':'UTC' }}</small> }
+              <div class="item-heading"><strong>{{ balanceHidden() ? '••••' : (goal.saved | currency:'BRL') }}</strong><small>{{ balanceHidden() ? '••••' : (goal.target | currency:'BRL') }}</small></div>
+              @if (!balanceHidden()) {
+                <div class="progress" role="progressbar" [attr.aria-label]="'Progresso de ' + goal.title" [attr.aria-valuenow]="goal.progress" aria-valuemin="0" aria-valuemax="100"><span [style.width.%]="chartWidth(goal.progress)"></span></div>
+                <small>{{ goal.progress }}% · Minha contribuição: {{ goal.ownSaved | currency:'BRL' }}</small>
+                @if (goal.shared) { <small>Contribuição do parceiro: {{ goal.saved - goal.ownSaved | currency:'BRL' }}</small> }
+              }
+              <div class="goal-actions">
+                @if (!goal.archived && goal.writable) {
+                  <button class="secondary" [disabled]="loading() || needsRefresh() || goal.saved >= goal.target" (click)="openGoalContribution(goal, false)">Contribuir</button>
+                  <button class="secondary" [disabled]="loading() || needsRefresh() || goal.ownSaved <= 0" (click)="openGoalContribution(goal, true)">Retirar valor próprio</button>
+                }
+                <button class="secondary" [disabled]="loading() || balanceHidden()" (click)="viewGoalHistory(goal.id)">Histórico</button>
+                @if (goal.owner && goal.writable) {
+                  <button class="secondary" [disabled]="loading() || needsRefresh()" (click)="archiveGoal(goal)">{{ goal.archived ? 'Reativar' : 'Arquivar' }}</button>
+                }
+              </div>
+              @if (goalContribution; as entry) {
+                @if (entry.id === goal.id && goal.writable && !goal.archived) {
+                  <form #gc="ngForm" (ngSubmit)="saveGoalContribution(goal)">
+                    <label [attr.for]="'goalAmount' + goal.id">{{ entry.withdrawal ? 'Retirada de valor reservado' : 'Valor reservado' }} (R$)</label>
+                    <input [id]="'goalAmount' + goal.id" name="amount" type="number" min="0.01" step="0.01" [(ngModel)]="entry.amount" required>
+                    <button class="primary" [disabled]="gc.invalid || loading() || needsRefresh()">Registrar</button>
+                    <button class="secondary" type="button" [disabled]="loading()" (click)="goalContribution = null">Cancelar</button>
+                  </form>
+                }
+              }
+              @if (goalHistory(); as history) {
+                @if (history.goalId === goal.id && !balanceHidden()) {
+                  <div class="history"><strong>Histórico de contribuições</strong>
+                    @for (event of history.entries; track event.id) {
+                      <div class="item-heading"><div>{{ event.mine ? 'Minha' : 'Parceiro' }} · {{ event.createdAt | date:'dd/MM/yyyy HH:mm' }}</div><strong>{{ event.withdrawal ? '−' : '+' }} {{ event.amount | currency:'BRL' }}</strong></div>
+                    } @empty { <p class="empty">Nenhum registro.</p> }
+                  </div>
+                }
+              }
+            </article>
+          } @empty { <p class="empty">Crie sua primeira meta para começar.</p> }
+          <div class="item-heading">
+            <button class="secondary" [disabled]="loading() || result.page <= 1" (click)="changeGoalPage(result.page - 1)">Anterior</button>
+            <small>Página {{ result.page }} · {{ result.total }} metas</small>
+            <button class="secondary" [disabled]="loading() || result.page * result.pageSize >= result.total" (click)="changeGoalPage(result.page + 1)">Próxima</button>
+          </div>
+        }
+      </section>
+    }
+
+    @if (tab === 'bills') {
+      <section class="section bills-page">
+        <div class="item-heading"><div><small>ORGANIZAÇÃO FINANCEIRA</small><h1>Contas e vencimentos</h1></div><button class="secondary" [disabled]="loading()" (click)="selectTab('home')">Voltar</button></div>
+        <p class="hint">Agende receitas e despesas. O valor só entra no extrato ao confirmar a baixa. O DUO não executa pagamentos bancários.</p>
+        @if (bills(); as calendar) {
+          <div class="bill-month-nav"><button class="secondary" [disabled]="loading() || calendar.month === '1900-01'" (click)="shiftBillsMonth(-1)" aria-label="Mês anterior">‹</button>
+            <strong>{{ billMonthLabel(calendar.month) }}</strong><button class="secondary" [disabled]="loading() || calendar.month === '2100-12'" (click)="shiftBillsMonth(1)" aria-label="Próximo mês">›</button></div>
+          <div class="bill-summary">
+            <div><small>A pagar no mês</small><strong>{{ balanceHidden() ? '••••' : (calendar.payable | currency:'BRL') }}</strong></div>
+            <div><small>A receber no mês</small><strong>{{ balanceHidden() ? '••••' : (calendar.receivable | currency:'BRL') }}</strong></div>
+          </div>
+          @if (calendar.overdueCount > 0) {
+            <div class="bill-overdue"><strong>{{ calendar.overdueCount }} conta(s) vencida(s) em todos os meses</strong>
+            <small>A pagar: {{ balanceHidden() ? '••••' : (calendar.overduePayable | currency:'BRL') }} · A receber: {{ balanceHidden() ? '••••' : (calendar.overdueReceivable | currency:'BRL') }}</small></div>
+          }
+        }
+        <div class="editor bill-editor">
+          <h3>Agendar conta</h3>
+          <form #bf="ngForm" (ngSubmit)="createBill()">
+            <label for="billType">Tipo</label><select id="billType" name="billType" [(ngModel)]="billForm.type" (ngModelChange)="billForm.categoryId = ''"><option [ngValue]="2">A pagar</option><option [ngValue]="1">A receber</option></select>
+            <label for="billDescription">Descrição</label><input id="billDescription" name="billDescription" [(ngModel)]="billForm.description" required minlength="2" maxlength="250" placeholder="Ex.: Internet, salário, aluguel">
+            <label for="billAmount">Valor por vencimento (R$)</label><input id="billAmount" name="billAmount" type="number" min="0.01" max="999999999.99" step="0.01" [(ngModel)]="billForm.amount" required>
+            <label for="billCategory">Categoria (opcional)</label><select id="billCategory" name="billCategory" [(ngModel)]="billForm.categoryId"><option value="">Sem categoria</option>@for (category of categories(); track category.id) {@if (category.type === billForm.type) {<option [value]="category.id">{{ category.name }}</option>}}</select>
+            <label for="billDue">Primeiro vencimento</label><input id="billDue" name="billDue" type="date" [(ngModel)]="billForm.dueDate" required>
+            <label for="billMonths">Quantidade de meses</label><input id="billMonths" name="billMonths" type="number" min="1" max="24" step="1" [(ngModel)]="billForm.months" required>
+            <p class="hint">1 = conta avulsa. De 2 a 24 = vencimentos mensais com o mesmo valor. Datas inexistentes caem no último dia do mês.</p>
+            <button class="primary" [disabled]="bf.invalid || loading() || needsRefresh()">Agendar</button>
+          </form>
+        </div>
+        @if (loading() && !bills()) { <p role="status">Carregando calendário…</p> }
+        @if (bills()) {
+          <div class="item-heading"><h3>Calendário do mês</h3><select aria-label="Filtrar situação" [(ngModel)]="billFilter"><option value="all">Todas</option><option value="pending">Em aberto</option><option value="overdue">Vencidas</option><option value="settled">Baixadas</option><option value="cancelled">Canceladas</option></select></div>
+          @for (group of billGroups; track group.date) {
+            <div class="bill-day"><strong>{{ group.date | date:'dd/MM/yyyy':'UTC' }}</strong></div>
+            @for (bill of group.entries; track bill.id) {
+              <article class="bill-card">
+                <div class="item-heading"><div><small>{{ bill.type === 2 ? 'A pagar' : 'A receber' }}{{ bill.occurrenceCount > 1 ? ' · ' + bill.occurrence + '/' + bill.occurrenceCount : '' }}</small><h3>{{ bill.description }}</h3></div><span class="status" [class.bill-late]="bill.status === 'overdue'">{{ billStatus(bill.status) }}</span></div>
+                <strong>{{ balanceHidden() ? '••••' : (bill.amount | currency:'BRL') }}</strong>
+                @if (bill.settlement) { <small>Baixa registrada em {{ bill.settlement.transactionDate | date:'dd/MM/yyyy':'UTC' }}</small> }
+                <div class="bill-actions">
+                  @if (bill.status === 'pending' || bill.status === 'overdue') {
+                    <button class="secondary" [disabled]="loading() || needsRefresh()" (click)="openBillSettlement(bill)">{{ bill.type === 2 ? 'Confirmar pagamento' : 'Confirmar recebimento' }}</button>
+                    <button class="secondary" [disabled]="loading() || needsRefresh()" (click)="changeBill(bill, 'cancel')">Cancelar conta</button>
+                  }
+                  @if (bill.status === 'settled') { <button class="secondary" [disabled]="loading() || needsRefresh()" (click)="changeBill(bill, 'reverse')">Estornar baixa</button> }
+                </div>
+                @if (billSettlement; as settlement) {
+                  @if (settlement.id === bill.id && (bill.status === 'pending' || bill.status === 'overdue')) {
+                    <form #bs="ngForm" (ngSubmit)="settleBill(bill)">
+                      <label [attr.for]="'billWallet' + bill.id">Carteira</label><select [id]="'billWallet' + bill.id" name="wallet" [(ngModel)]="settlement.walletId" required><option value="">Selecione</option>@for (wallet of dashboard()?.wallets ?? []; track wallet.id) {<option [value]="wallet.id">{{ wallet.name }}</option>}</select>
+                      <label [attr.for]="'billDate' + bill.id">Data efetiva</label><input [id]="'billDate' + bill.id" name="date" type="date" [max]="bills()?.today ?? ''" [(ngModel)]="settlement.date" required>
+                      <button class="primary" [disabled]="bs.invalid || loading() || needsRefresh()">Registrar baixa integral</button>
+                      <button class="secondary" type="button" [disabled]="loading()" (click)="billSettlement = null">Voltar</button>
+                    </form>
+                  }
+                }
+              </article>
+            }
+          } @empty { <p class="empty">Nenhuma conta neste mês com o filtro selecionado.</p> }
+        }
+      </section>
+    }
+
+    @if (tab === 'planning') {
+      <section class="section"><h1 class="page-title">Planeje seu mês</h1>
+        <article class="editor">
+          <h3>Central de alertas</h3>
+          <p class="hint">Alertas dentro do DUO, atualizados ao abrir ou atualizar esta tela. Não são notificações push ou e-mails.</p>
+          @if (planningAlerts(); as alerts) {
+            <p>Contas em aberto até {{ alerts.horizon | date:'dd/MM/yyyy':'UTC' }} (até 50 registros).</p>
+            @for (bill of alerts.bills; track bill.id) {
+              <div class="item"><div class="item-content"><strong>{{ bill.description }}</strong><small>{{ bill.overdue ? 'Vencida' : 'Próxima' }} · {{ bill.dueDate | date:'dd/MM/yyyy':'UTC' }} · {{ bill.type === 2 ? 'A pagar' : 'A receber' }}</small></div><strong>{{ balanceHidden() ? '••••' : (bill.amount | currency:'BRL') }}</strong></div>
+            } @empty { <p class="empty">Nenhuma conta pendente neste período.</p> }
+            @for (budget of alerts.budgets; track budget.id) {
+              <p class="hint">{{ budget.name }}: {{ budget.status === 'limit' ? 'limite atingido' : 'perto do limite' }}.</p>
+            }
+            <button type="button" class="secondary" [disabled]="loading()" (click)="selectTab('bills')">Ver calendário de contas</button>
+          }
+        </article>
+        <article class="editor"><h3>Limites por categoria</h3>
+          <p class="hint">Considere despesas confirmadas por categoria no regime de caixa. Compras e pagamentos de cartão sem categoria não entram neste orçamento.</p>
+          <label for="planningMonth">Mês</label><input id="planningMonth" type="month" [(ngModel)]="planningMonth" [disabled]="loading()" (change)="budgetCategory='';budgetLimit=null;reload()">
+          @if (budgetPage(); as page) {
+            <form (ngSubmit)="saveBudget()">
+              <label for="budgetCategory">Categoria de despesa</label><select id="budgetCategory" name="budgetCategory" [(ngModel)]="budgetCategory" (change)="chooseBudget()" required>
+                <option value="">Selecione</option>@for (category of page.categories; track category.id) { <option [value]="category.id">{{ category.name }}</option> }
+              </select>
+              <label for="budgetLimit">Limite mensal (R$)</label><input type="number" id="budgetLimit" name="budgetLimit" [(ngModel)]="budgetLimit" min="0.01" max="999999999.99" step="0.01" required>
+              <button class="primary" type="submit" [disabled]="loading() || needsRefresh() || !budgetCategory || page.month !== planningMonth">Salvar limite</button>
+            </form>
+            @for (budget of page.budgets; track budget.id) {
+              <div class="budget-line"><strong>{{ budget.name }}</strong>
+                <p>{{ balanceHidden() ? '••••' : (budget.spent | currency:'BRL') }} de {{ balanceHidden() ? '••••' : (budget.limit | currency:'BRL') }} · {{ budget.status === 'limit' ? 'Limite atingido' : budget.status === 'warning' ? 'Atenção' : 'Dentro do limite' }}</p>
+                @if (!balanceHidden()) { <div class="budget-track"><span [class.over]="budget.status === 'limit'" [style.width.%]="chartWidth(budget.percentage)"></span></div> }
+                <button class="secondary" [disabled]="loading() || needsRefresh()" (click)="removeBudget(budget)">Remover limite</button>
+              </div>
+            } @empty { <p class="empty">Defina seu primeiro limite mensal.</p> }
+          }
+        </article>
+      </section>
+    }
+    @if (tab === 'reports') {
+      <section class="section report-screen"><h1 class="page-title">Relatório financeiro</h1>
+        <div class="editor report-actions"><p>Resumo de receitas e despesas confirmadas, incluindo faturas pagas. Transferências, empréstimos e ajustes de saldo ficam fora deste relatório.</p>
+          <label for="reportMonth">Mês</label><input id="reportMonth" type="month" [(ngModel)]="reportMonth" [disabled]="loading()" (change)="reload()">
+          <button type="button" class="secondary" [disabled]="loading() || !cashReport() || reportMonth !== cashReport()?.month" (click)="downloadReport()">Baixar Excel (.xlsx)</button>
+          <button type="button" class="secondary" [disabled]="loading() || !cashReport() || reportMonth !== cashReport()?.month || balanceHidden()" (click)="printReport()">Imprimir / salvar como PDF</button>
+          <p class="hint">Na impressão, escolha “Salvar como PDF” no navegador. Desative a ocultação do saldo para imprimir.</p>
+        </div>
+        @if (cashReport(); as report) {
+          <article class="editor report-paper"><h2>DUO · {{ report.month }}</h2><p>Relatório de caixa individual</p>
+            <div class="report-summary"><div><small>Receitas</small><strong>{{ balanceHidden() ? '••••' : (report.income | currency:'BRL') }}</strong></div><div><small>Despesas</small><strong>{{ balanceHidden() ? '••••' : (report.expenses | currency:'BRL') }}</strong></div><div><small>Resultado</small><strong>{{ balanceHidden() ? '••••' : (report.result | currency:'BRL') }}</strong></div></div>
+            <div class="report-table"><table><thead><tr><th>Data</th><th>Descrição</th><th>Carteira</th><th>Categoria</th><th>Tipo</th><th>Valor</th></tr></thead><tbody>
+              @for (row of report.rows; track $index) { <tr><td>{{ row.date }}</td><td>{{ row.description }}</td><td>{{ row.wallet }}</td><td>{{ row.category }}</td><td>{{ row.type }}</td><td>{{ balanceHidden() ? '••••' : (row.amount | currency:'BRL') }}</td></tr> }
+            </tbody></table></div>
+            @if (!report.rows.length) { <p class="empty">Nenhum lançamento confirmado no período.</p> }
+          </article>
+        }
+      </section>
+    }
+    @if (tab === 'support') {
+      <section class="section"><h1 class="page-title">Central de atendimento</h1>
+        <article class="editor"><h3>Como podemos ajudar?</h3>
+          <form (ngSubmit)="sendSupport()">
+            <label for="supportKind">Tipo de solicitação</label><select id="supportKind" name="supportKind" [(ngModel)]="supportKind" (change)="supportPassword=''"><option value="support">Suporte</option><option value="privacy">Privacidade e dados pessoais</option><option value="deletion">Solicitar exclusão de conta</option></select>
+            <label for="supportMessage">Descrição</label><textarea id="supportMessage" name="supportMessage" [(ngModel)]="supportMessage" minlength="10" maxlength="2000" rows="5" required></textarea>
+            <p class="hint">Não envie senhas, códigos, dados de cartão ou documentos por este campo.</p>
+            @if (supportKind === 'deletion') {
+              <p class="hint">A exclusão será analisada pelo atendimento. Este pedido não apaga os dados imediatamente nem cancela sua assinatura. Gerencie a cobrança no portal e exporte seus dados antes de solicitar.</p>
+              <label for="supportPassword">Confirme sua senha</label><input id="supportPassword" name="supportPassword" type="password" [(ngModel)]="supportPassword" autocomplete="current-password" maxlength="128" required>
+            }
+            <button type="submit" class="primary" [disabled]="loading() || needsRefresh() || supportMessage.trim().length < 10">Registrar solicitação</button>
+          </form>
+        </article>
+        <article class="editor"><h3>Meus protocolos</h3>
+          @for (ticket of supportTickets(); track ticket.id) {
+            <div class="budget-line"><strong>{{ ticket.kind === 'deletion' ? 'Exclusão' : ticket.kind === 'privacy' ? 'Privacidade' : 'Suporte' }} · {{ ticket.status === 'open' ? 'Em análise' : ticket.status === 'cancelled' ? 'Cancelado' : 'Respondido' }}</strong><p class="hint">{{ ticket.id }} · {{ ticket.createdAt | date:'short' }}</p><p>{{ ticket.message }}</p>@if(ticket.reply){<p><strong>Resposta:</strong> {{ ticket.reply }}</p>} @if(ticket.status==='open'){<button type="button" class="secondary" [disabled]="loading()" (click)="cancelSupport(ticket)">Cancelar protocolo</button>}</div>
+          } @empty { <p class="empty">Nenhum protocolo registrado.</p> }
+        </article>
+      </section>
+    }
+
+    @if (tab === 'plus') {
+      <section class="plans-page">
+        <button type="button" class="text-action" [disabled]="loading()" (click)="selectTab('home')">← Voltar ao início</button>
+        <header class="plans-hero">
+          <span class="plus-kicker">✦ ASSINATURAS DUO</span>
+          <h1>O futuro que vocês imaginam, começa hoje.</h1>
+          <p>Uma experiência completa de organização financeira. Escolha uma assinatura para você ou economize com duas contas no combo Casal.</p>
+          <span class="plan-stage">{{ planQuotes()?.checkoutAvailable ? 'Assinaturas mensais · cancelamento no portal' : 'Assinaturas em preparação · cobrança ainda indisponível' }}</span>
+        </header>
+        @if (membership(); as access) {
+          <div class="plan-trust membership-status">
+            <h3>{{ access.kind === 'courtesy' ? '✦ Seu passe Premium está ativo' : access.kind === 'paid' ? '✦ Sua assinatura está ativa' : access.kind === 'required' ? 'Escolha uma assinatura' : 'Acesso ao piloto' }}</h3>
+            @if (access.kind === 'courtesy') {
+              <p>{{ access.courtesy?.endsAt ? 'Validade até ' + (access.courtesy?.endsAt | date:'dd/MM/yyyy HH:mm') : 'Cortesia sem vencimento definido' }}. Não há cobrança por este passe.</p>
+            } @else if (access.kind === 'paid') { <p>Seu acesso foi confirmado pelo provedor de pagamento.</p> }
+            @else if (access.kind === 'required') { <p>Seu histórico continua disponível. Para registrar novas operações, ative uma assinatura.</p> }
+            @else { <p>Seu acesso atual faz parte do piloto.</p> }
+            @if (access.syncFailed) { <p class="hint">Não foi possível conferir a cobrança. Atualize antes de contratar novamente.</p> }
+            @if (access.subscription; as sub) {
+              <p><strong>DUO {{ sub.plan === 'couple' ? 'Casal' : 'Individual' }}</strong> · {{ sub.owner ? 'Titular' : 'Segunda vaga' }} · {{ sub.monthlyCents / 100 | currency:'BRL' }}/mês pelo plano.</p>
+              @if (sub.paidUntil) { <p>Período pago até {{ sub.paidUntil | date:'dd/MM/yyyy' }}.</p> }
+              @if (sub.canManage) { <button type="button" class="secondary" [disabled]="billingBusy() || loading()" (click)="openBillingPortal()">Gerenciar cobrança e cancelamento</button> }
+              @if (sub.canInvite) { <button type="button" class="primary" [disabled]="billingBusy() || loading()" (click)="inviteBillingSeat()">Criar convite para segunda conta</button> }
+              @if (sub.partnerAssigned && sub.plan === 'couple') { <button type="button" class="secondary" [disabled]="billingBusy() || loading()" (click)="leaveBillingSeat()">Desvincular segunda vaga</button> }
+              @if (billingInvite(); as invitation) {
+                <label for="billingInviteCode">Código privado da segunda vaga</label><textarea id="billingInviteCode" [value]="invitation.code" readonly rows="3"></textarea>
+                <p class="hint">Compartilhe somente com a pessoa escolhida. Expira em {{ invitation.expiresAt | date:'dd/MM/yyyy HH:mm' }}. Isso não vincula finanças automaticamente.</p>
+              }
+            } @else {
+              <details class="optional-fields"><summary>Recebeu convite do combo Casal?</summary>
+                <form (ngSubmit)="acceptBillingSeat()"><label for="billingSeatCode">Código do convite</label><input id="billingSeatCode" name="billingSeatCode" [(ngModel)]="billingSeatCode" maxlength="64" autocomplete="off" required>
+                <button type="submit" class="secondary" [disabled]="billingBusy() || loading() || billingSeatCode.trim().length !== 64">Aceitar segunda vaga</button></form>
+              </details>
+            }
+            <button type="button" class="text-action" [disabled]="billingBusy() || loading()" (click)="reload()">Atualizar situação do plano</button>
+          </div>
+        }
+        <div class="plan-comparison">
+          <article class="plan-card">
+            <small class="eyebrow">PARA VOCÊ · 1 CONTA</small><h2>DUO Individual</h2>
+            @if (planQuotes(); as quote) {
+              @if (quote.individualMonthlyCents !== null) {
+                <div class="plan-price">{{ quote.individualMonthlyCents / 100 | currency:'BRL' }}<small>/mês</small></div>
+              } @else { <p class="plan-disclaimer">Valor mensal em definição</p> }
+            } @else { <p class="plan-disclaimer">Valores indisponíveis no momento</p> }
+            <p>Tenha clareza sobre suas finanças, no seu ritmo.</p>
+            <ul><li>Uma conta com acesso completo aos recursos disponíveis</li><li>Carteiras, receitas, despesas e cartões</li><li>Metas, vencimentos e evolução financeira</li><li>Seus dados sob seu controle</li></ul>
+            @if (membership(); as access) {
+              @if (planQuotes()?.checkoutAvailable && access.kind !== 'courtesy' && !access.syncFailed && (!access.subscription || (access.subscription.canResume && access.subscription.plan === 'individual'))) {
+                <button class="primary" type="button" [disabled]="billingBusy() || loading()" (click)="openCheckout('individual')">{{ access.subscription ? 'Retomar pagamento' : 'Assinar Individual' }}</button>
+              }
+            }
+          </article>
+          <article class="plan-card plan-plus">
+            <small class="eyebrow">COMBO COM DESCONTO · 2 CONTAS</small><h2>DUO Casal <span aria-hidden="true">✦</span></h2>
+            @if (planQuotes(); as quote) {
+              @if (quote.coupleMonthlyCents !== null && quote.savingsCents !== null) {
+                <div class="plan-price">{{ quote.coupleMonthlyCents / 100 | currency:'BRL' }}<small>/mês pelo casal</small></div>
+                <p class="plan-saving">Economize {{ quote.savingsCents / 100 | currency:'BRL' }} por mês em relação a duas assinaturas individuais.</p>
+              } @else { <p class="plan-disclaimer">Valor mensal do combo em definição</p> }
+            } @else { <p class="plan-disclaimer">Valores indisponíveis no momento</p> }
+            <p>Dois acessos completos, uma contratação com desconto.</p>
+            <ul><li>Duas contas e credenciais independentes</li><li>Todos os recursos individuais para cada pessoa</li><li>Organização e metas compartilhadas</li><li>Privacidade: cada um escolhe o que compartilha</li></ul>
+            @if (membership(); as access) {
+              @if (planQuotes()?.checkoutAvailable && access.kind !== 'courtesy' && !access.syncFailed && (!access.subscription || (access.subscription.canResume && access.subscription.plan === 'couple'))) {
+                <button class="primary" type="button" [disabled]="billingBusy() || loading()" (click)="openCheckout('couple')">{{ access.subscription ? 'Retomar pagamento' : 'Assinar Casal' }}</button>
+              }
+            }
+          </article>
+        </div>
+        <div class="plan-trust"><h3>Sem surpresas.</h3><p>Não existe plano gratuito permanente. {{ planQuotes()?.checkoutAvailable ? 'Confira o valor, a recorrência mensal e as condições na página de pagamento antes de contratar. A gestão da cobrança é feita pelo titular.' : 'A contratação ainda não está disponível neste ambiente.' }} Segurança e exportação de dados pessoais não dependem de assinatura.</p></div>
+      </section>
+    }
+
+    @if (tab === 'admin' && adminAvailable()) {
+      <section class="admin-area section" aria-label="Painel administrativo privado">
+        <div class="admin-heading">
+          <div><small>ÁREA RESTRITA · AUTENTICAÇÃO ADICIONAL</small><h1>duo. admin</h1></div>
+          <button class="secondary" (click)="selectTab('account')">Voltar</button>
+        </div>
+        @if (!adminUnlocked()) {
+          <div class="admin-panel">
+            <h2>Confirme sua identidade</h2>
+            <p>Use sua senha e o código de seis dígitos do autenticador. A sessão administrativa dura cinco minutos.</p>
+            <form #unlockForm="ngForm" (ngSubmit)="unlockAdmin()">
+              <label for="adminPassword">Senha atual</label>
+              <input id="adminPassword" name="adminPassword" type="password" [(ngModel)]="adminPassword" autocomplete="current-password" maxlength="128" required>
+              <label for="adminCode">Código do autenticador</label>
+              <input id="adminCode" name="adminCode" type="text" [(ngModel)]="adminCode" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required>
+              <button class="primary" [disabled]="adminBusy() || unlockForm.invalid">Desbloquear painel</button>
+            </form>
+          </div>
+        } @else {
+          <div class="admin-panel">
+            <div class="admin-heading"><strong>Sessão administrativa ativa</strong><button class="secondary" (click)="closeAdmin()">Bloquear</button></div>
+            <label for="adminReason">Motivo do atendimento ou consulta</label>
+            <input id="adminReason" name="adminReason" [(ngModel)]="adminReason" maxlength="250" placeholder="Ex.: diagnóstico do chamado 001">
+            <p class="hint">Todas as consultas e envios de recuperação são auditados. Não informe senhas, códigos de acesso nem dados sensíveis no motivo.</p>
+            <button class="secondary" [disabled]="adminBusy() || adminReason.trim().length < 8" (click)="loadAdminOverview()">Consultar visão geral</button>
+            @if (adminOverview(); as stats) {
+              <div class="admin-stats">
+                <div><small>Contas cadastradas</small><strong>{{ stats.accounts }}</strong></div>
+                <div><small>Contas ativas</small><strong>{{ stats.activeAccounts }}</strong></div>
+                <div><small>E-mails confirmados</small><strong>{{ stats.confirmedAccounts }}</strong></div>
+                <div><small>Novas contas hoje</small><strong>{{ stats.newToday }}</strong></div>
+                <div><small>Casais ativos</small><strong>{{ stats.linkedCouples }}</strong></div>
+                <div><small>Carteiras</small><strong>{{ stats.wallets }}</strong></div>
+                <div><small>Movimentações confirmadas</small><strong>{{ stats.transactions }}</strong></div>
+                <div><small>Empréstimos</small><strong>{{ stats.loans }}</strong></div>
+              </div>
+              <p>Serviço de e-mail: {{ stats.emailConfigured ? 'Configurado' : 'Indisponível' }}</p>
+            }
+          </div>
+          <div class="admin-panel">
+            <h2>Solicitações de atendimento</h2>
+            <button class="secondary" [disabled]="adminBusy() || adminReason.trim().length < 8" (click)="loadAdminSupport()">Consultar protocolos abertos</button>
+            @for(ticket of adminSupport(); track ticket.id){
+              <div class="budget-line"><strong>{{ ticket.kind }} · {{ ticket.id }}</strong><p>{{ ticket.message }}</p><p class="hint">{{ ticket.createdAt | date:'short' }}</p>
+                @if(ticket.kind==='deletion' && adminErasureEnabled()){
+                  <button class="secondary" [disabled]="adminBusy() || adminReason.trim().length < 8" (click)="eraseIndependentAccount(ticket)">Processar exclusão independente</button>
+                }
+                @if(adminSupportId === ticket.id){
+                  <label [for]="'reply-'+ticket.id">Resposta</label><textarea [id]="'reply-'+ticket.id" [(ngModel)]="adminReply" maxlength="2000" rows="3"></textarea>
+                  <button class="primary" [disabled]="adminBusy() || adminReply.trim().length < 10" (click)="replySupport(ticket)">Registrar resposta</button>
+                } @else { <button class="secondary" [disabled]="adminBusy()" (click)="adminSupportId=ticket.id;adminReply=''">Responder</button> }
+              </div>
+            }
+            <h2>Pesquisar usuários</h2>
+            <form (ngSubmit)="searchAdminUsers()">
+              <label for="adminQuery">Nome ou e-mail</label>
+              <input id="adminQuery" name="adminQuery" [(ngModel)]="adminQuery" maxlength="150" placeholder="Deixe vazio para listar">
+              <button class="primary" [disabled]="adminBusy() || adminReason.trim().length < 8">Pesquisar</button>
+            </form>
+            @if (adminResults(); as result) {
+              <p>{{ result.total }} contas encontradas · página {{ result.page }}</p>
+              @for (person of result.users; track person.userId) {
+                <div class="admin-user">
+                  <div><strong>{{ person.name }}</strong><small>{{ person.email }}</small><small>{{ person.active ? 'Ativa' : 'Inativa' }} · {{ person.emailConfirmed ? 'E-mail confirmado' : 'E-mail não confirmado' }}</small></div>
+                  <button class="secondary" [disabled]="adminBusy()" (click)="viewAdminUser(person.userId)">Detalhes</button>
+                </div>
+              } @empty { <p>Nenhuma conta encontrada.</p> }
+              <div class="admin-pages">
+                <button class="secondary" [disabled]="adminBusy() || result.page <= 1" (click)="searchAdminUsers(result.page - 1)">Anterior</button>
+                <button class="secondary" [disabled]="adminBusy() || result.page * result.pageSize >= result.total" (click)="searchAdminUsers(result.page + 1)">Próxima</button>
+              </div>
+            }
+          </div>
+          @if (adminDetails(); as detail) {
+            <div class="admin-panel">
+              <h2>{{ detail.account.name }}</h2>
+              <p>{{ detail.account.email }}</p>
+              <dl class="admin-info">
+                <dt>ID da conta</dt><dd>{{ detail.account.userId }}</dd>
+                <dt>Cadastro</dt><dd>{{ detail.account.createdAt | date:'short' }}</dd>
+                <dt>Perfil atualizado</dt><dd>{{ detail.account.updatedAt ? (detail.account.updatedAt | date:'short') : 'Sem alteração' }}</dd>
+                <dt>E-mail confirmado</dt><dd>{{ detail.account.emailConfirmed ? 'Sim' : 'Não' }}</dd>
+                <dt>Conta ativa</dt><dd>{{ detail.account.active ? 'Sim' : 'Não' }}</dd>
+                <dt>Tentativas de acesso falhas</dt><dd>{{ detail.account.accessFailedCount }}</dd>
+                <dt>Bloqueio até</dt><dd>{{ detail.account.lockoutEnd ? (detail.account.lockoutEnd | date:'short') : 'Sem bloqueio registrado' }}</dd>
+                <dt>2FA da conta</dt><dd>{{ detail.account.twoFactorEnabled ? 'Ativo' : 'Inativo' }}</dd>
+                <dt>Carteiras / movimentações</dt><dd>{{ detail.wallets }} / {{ detail.transactions }}</dd>
+                <dt>Categorias próprias / empréstimos</dt><dd>{{ detail.categories }} / {{ detail.loans }}</dd>
+                <dt>Casal ativo</dt><dd>{{ detail.linked ? 'Sim' : 'Não' }}</dd>
+              </dl>
+              <p class="hint">O suporte não tem acesso à senha, hash, token ou código do cliente. A recuperação envia um link somente ao endereço cadastrado.</p>
+              <button class="primary" [disabled]="adminBusy() || !detail.account.active || detail.account.twoFactorEnabled || adminReason.trim().length < 8" (click)="sendAdminRecovery(detail.account.userId)">Enviar recuperação de senha</button>
+              @if (detail.maintenanceEnabled) {
+                <h3>Manutenção da conta</h3>
+                <p class="hint">Credencial: {{ detail.account.hasPassword ? 'Definida' : 'Aguardando redefinição' }}. Todas as ações exigem justificativa e ficam registradas na auditoria.</p>
+                <button class="secondary" [disabled]="adminBusy() || adminReason.trim().length < 8" (click)="maintainAdminUser(detail.account.userId, 'revoke-sessions')">Revogar sessões</button>
+                <button class="secondary" [disabled]="adminBusy() || adminReason.trim().length < 8" (click)="maintainAdminUser(detail.account.userId, 'unlock-account')">Desbloquear conta</button>
+                <button class="secondary" [disabled]="adminBusy() || !detail.account.emailConfirmed || adminReason.trim().length < 8" (click)="maintainAdminUser(detail.account.userId, 'require-password-reset')">Exigir nova senha</button>
+                <p class="hint">A redefinição obrigatória invalida a credencial anterior. O titular define a nova senha pelo link enviado ao e-mail cadastrado. Se o envio falhar, reenvie a recuperação.</p>
+              } @else {
+                <p class="hint">Manutenção de conta indisponível neste ambiente ou para esta conta.</p>
+              }
+              <h3>Passe de cortesia</h3>
+              <p class="hint">Libera a conta sem cobrança. A cortesia é independente de qualquer assinatura paga.</p>
+              @if (detail.courtesy; as pass) {
+                <p class="status">{{ pass.active ? 'Cortesia ativa' : 'Cortesia expirada' }} · {{ pass.endsAt ? (pass.endsAt | date:'dd/MM/yyyy HH:mm') : 'Sem vencimento' }}</p>
+              } @else { <p>Nenhum passe concedido.</p> }
+              @if (detail.courtesyEnabled) {
+                @if (!detail.courtesy?.active) {
+                  <label class="check"><input type="checkbox" [(ngModel)]="courtesyPermanent" name="courtesyPermanent"> Sem vencimento</label>
+                  @if (!courtesyPermanent) {
+                    <label for="courtesyDays">Validade em dias (1 a 3650)</label>
+                    <input id="courtesyDays" name="courtesyDays" type="number" min="1" max="3650" step="1" [(ngModel)]="courtesyDays">
+                  }
+                  <button class="primary" [disabled]="adminBusy() || adminReason.trim().length < 8" (click)="changeCourtesy(detail.account.userId, 'grant')">Conceder passe Premium</button>
+                }
+                @if (detail.courtesy) {
+                  <button class="secondary" [disabled]="adminBusy() || adminReason.trim().length < 8" (click)="changeCourtesy(detail.account.userId, 'revoke')">Revogar cortesia</button>
+                }
+              } @else { <p class="hint">Concessão de passes indisponível neste ambiente ou para esta conta.</p> }
+              <button class="secondary" (click)="adminDetails.set(null)">Fechar detalhes</button>
+            </div>
+          }
+          @if (adminBusy()) { <p role="status">Processando consulta administrativa...</p> }
+        }
+      </section>
+    }
+
+
     @if (tab === 'account') {
       <section class="section">
         <h1 class="page-title">Minha conta</h1>
         <div class="editor">
+        @if (adminAvailable()) {
+          <div class="admin-entry">
+            <div><strong>DUO Admin</strong><small>Área privada do proprietário · autenticação adicional</small></div>
+            <button class="secondary" [disabled]="loading()" (click)="openAdmin()">Acessar</button>
+          </div>
+        }
+          <p class="hint">Identificador da sua conta: {{ myUserId() }}</p>
           <h3>Perfil</h3>
+          <div class="profile-hero">
+            <div class="member-avatar profile-avatar">
+              @if (avatarSrc; as src) { <img [src]="src" alt="Minha foto de perfil"> }
+              @else { <span>{{ initials(userName()) }}</span> }
+            </div>
+            <div><strong>{{ userName() }}</strong><p class="hint">Seu espaço, suas escolhas.</p></div>
+          </div>
+          @if (photos()?.enabled) {
+            <div class="photo-settings">
+              <p class="hint">Sua foto ficará visível para você e para o parceiro vinculado atualmente.</p>
+              <label class="photo-picker" for="profilePhoto">Escolher foto de perfil</label>
+              <input class="photo-input" id="profilePhoto" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" [disabled]="loading() || photoBusy() || needsRefresh()" (change)="preparePhoto($event, 'profile')">
+              @if (photoDraft; as draft) {
+                @if (draft.kind === 'profile') {
+                  <img class="photo-preview avatar-preview" [src]="draft.preview" alt="Prévia da foto de perfil">
+                  <button class="primary" [disabled]="loading() || needsRefresh()" (click)="savePhoto()">Salvar foto</button>
+                  <button class="secondary" [disabled]="loading()" (click)="discardPhoto()">Cancelar</button>
+                }
+              }
+              @if (avatarSrc) { <button class="text-action" [disabled]="loading() || needsRefresh()" (click)="removePhoto('profile')">Remover foto</button> }
+              @if (photoBusy()) { <p class="hint" role="status">Preparando foto...</p> }
+            </div>
+          } @else { <p class="hint">Personalização de fotos indisponível neste ambiente.</p> }
           <form #profileForm="ngForm" (ngSubmit)="saveProfile()">
             <label for="profileName">Seu nome</label>
             <input id="profileName" name="profileName" [(ngModel)]="profileName" autocomplete="name" minlength="2" maxlength="150" required>
@@ -753,6 +1457,15 @@
             <p class="hint">Ao alterar sua senha, as sessões anteriores deixam de ser válidas. Use ao menos 12 caracteres, maiúsculas, minúsculas, número e símbolo.</p>
             <button class="primary" [disabled]="loading() || passwordForm.invalid">Alterar senha</button>
           </form>
+          <h3>Lembretes por e-mail</h3>
+          @if(reminderPreference();as preference){
+            <p class="hint">Receba um lembrete diário quando houver contas nos próximos três dias. Nenhum valor ou descrição da conta será enviado por e-mail.</p>
+            @if(preference.enabled){<button type="button" class="secondary" [disabled]="loading()" (click)="setReminders(false)">Desativar lembretes</button>}
+            @else if(preference.available){<button type="button" class="secondary" [disabled]="loading()" (click)="setReminders(true)">Ativar lembretes</button>}
+            @else{<p class="hint">Envio externo indisponível neste momento.</p>}
+          }
+          <h3>Precisa de ajuda?</h3>
+          <button class="secondary" [disabled]="loading()" (click)="selectTab('support')">Suporte e solicitações de privacidade</button>
           <h3>Meus dados e privacidade</h3>
           <p>Baixe uma cópia dos dados da sua conta, carteiras, categorias utilizadas, movimentações e empréstimos aos quais você tem acesso.</p>
           <p class="hint">Seu arquivo inclui registros arquivados e lançamentos estornados. Dados financeiros individuais do parceiro, senhas, códigos de convite e tokens de acesso não são incluídos. Os empréstimos compartilhados permanecem associados aos participantes originais.</p>
@@ -772,6 +1485,13 @@
   } @else {
 
     <section class="login-screen">
+      <aside class="welcome-story" aria-label="Conheça o DUO">
+        <div class="welcome-brand"><img src="duo-mark.svg" width="44" height="44" alt=""><span>duo.</span></div>
+        <div class="welcome-content"><small class="plus-kicker">FINANÇAS COM PROPÓSITO</small><h2>Mais leveza para sua vida.<br>Mais futuro para vocês.</h2><p>Seu dinheiro, seus objetivos e sua história. Tudo em um espaço feito para organizar a vida sem complicação.</p>
+          <div class="welcome-visual" aria-hidden="true"><div class="welcome-orbit"></div><div class="welcome-loop loop-one"></div><div class="welcome-loop loop-two"></div><div class="welcome-mini"><span>Seu próximo passo</span><strong>Planejar juntos</strong><div><i></i></div></div></div>
+        </div>
+        <div class="welcome-values"><span>✓ Organização</span><span>✓ Privacidade</span><span>✓ A dois ou só você</span></div>
+      </aside>
 
       <div class="login-card">
         <div class="brand large brand-lockup"><img src="duo-mark.svg" alt="" width="68" height="68"><span class="wordmark">duo<i>.</i></span></div>

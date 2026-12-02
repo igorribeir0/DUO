@@ -1,0 +1,98 @@
+name: Validacao da release DUO
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [release/public-pilot-v1]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: duo_release_test
+          POSTGRES_USER: duo_test
+          POSTGRES_PASSWORD: local_ci_only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U duo_test -d duo_release_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      ASPNETCORE_ENVIRONMENT: Development
+      ConnectionStrings__DefaultConnection: Host=localhost;Port=5432;Database=duo_release_test;Username=duo_test;Password=local_ci_only
+      Jwt__Issuer: DUO.CI
+      Jwt__Audience: DUO.CI
+      Duo__AllowRegistration: 'true'
+      Duo__EmailEnabled: 'false'
+      Duo__RequireVerifiedEmail: 'false'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Configure ephemeral signing key
+        run: echo "Jwt__Key=$(openssl rand -base64 32)" >> "$GITHUB_ENV"
+      - name: Build backend and tests
+        working-directory: backend
+        run: |
+          dotnet build Duo.Api/Duo.Api.csproj
+          dotnet test Duo.Tests/Duo.Tests.csproj
+      - name: Build Angular
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+      - name: Validate committed migrations in isolated PostgreSQL
+        working-directory: backend
+        run: |
+          dotnet tool install --global dotnet-ef --version 10.0.13
+          for migration in PublicReleaseV1 PlanningSupportV1 ReminderPreferencesV1; do
+            test "$(find Duo.Infrastructure/Persistence/Migrations -maxdepth 1 -name "*_${migration}.cs" | wc -l)" -eq 1
+          done
+          dotnet ef migrations script --idempotent --project Duo.Infrastructure --startup-project Duo.Api --output ../duo-release-schema.sql
+          dotnet ef database update 20261130202802_InitialCreate --project Duo.Infrastructure --startup-project Duo.Api
+          PGPASSWORD=local_ci_only psql -h localhost -U duo_test -d duo_release_test -v ON_ERROR_STOP=1 -c "INSERT INTO \"Users\" (\"Id\",\"Name\",\"IsActive\",\"CreatedAt\") VALUES ('c4da1bd2-43b1-4320-8cb5-3d724f463811','CI existing account',true,now());"
+          dotnet run --project Duo.Api --no-build --no-launch-profile -- --duo-migrate
+          dotnet run --project Duo.Api --no-build --no-launch-profile -- --duo-migrate
+          test "$(PGPASSWORD=local_ci_only psql -h localhost -U duo_test -d duo_release_test -At -c "SELECT count(*) FROM \"Users\" WHERE \"Id\"='c4da1bd2-43b1-4320-8cb5-3d724f463811' AND \"Name\"='CI existing account'")" = 1
+          dotnet ef migrations has-pending-model-changes --project Duo.Infrastructure --startup-project Duo.Api
+          git diff --check
+          git diff --exit-code -- Duo.Infrastructure/Persistence/Migrations
+      - name: Smoke test real HTTP endpoints
+        run: |
+          set -euo pipefail
+          dotnet run --project backend/Duo.Api --no-launch-profile --urls http://127.0.0.1:5088 > /tmp/duo-ci.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          for i in $(seq 1 60); do
+            if curl --fail --silent http://127.0.0.1:5088/ready >/dev/null; then break; fi
+            sleep 2
+          done
+          curl --fail --silent http://127.0.0.1:5088/ready
+          python3 scripts/ci-smoke.py
+      - name: Report smoke-test server diagnostics on failure
+        if: failure()
+        run: |
+          for log in /tmp/duo-ci.log /tmp/duo-ci-admin.log; do
+            if test -f "$log"; then grep -E 'Exception|fail:|crit:' "$log" | tail -30 || true; fi
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: duo-release-migration
+          path: |
+            backend/Duo.Infrastructure/**/Migrations/*.cs
+            backend/Duo.Infrastructure/Migrations/*.cs
+            duo-release-schema.sql
+          if-no-files-found: error
+          retention-days: 7

@@ -36,10 +36,64 @@ public class DuoDbContext
 
     public DbSet<LoanEvent> LoanEvents => Set<LoanEvent>();
 
+    public DbSet<CreditCard> CreditCards => Set<CreditCard>();
+    public DbSet<CardPurchase> CardPurchases => Set<CardPurchase>();
+    public DbSet<CardInstallment> CardInstallments => Set<CardInstallment>();
+    public DbSet<CardBillPayment> CardBillPayments => Set<CardBillPayment>();
+
+    public DbSet<FinancialGoal> FinancialGoals => Set<FinancialGoal>();
+
+    public DbSet<GoalContribution> GoalContributions => Set<GoalContribution>();
+
+    public DbSet<ScheduledBill> ScheduledBills => Set<ScheduledBill>();
+
+    public DbSet<CourtesyPass> CourtesyPasses => Set<CourtesyPass>();
+
+    public DbSet<PaidMembership> PaidMemberships => Set<PaidMembership>();
+
+    public DbSet<MonthlyBudget> MonthlyBudgets => Set<MonthlyBudget>();
+    public DbSet<SupportRequest> SupportRequests => Set<SupportRequest>();
+
     protected override void OnModelCreating(
         ModelBuilder builder)
     {
         base.OnModelCreating(builder);
+
+        builder.Entity<CreditCard>(e =>
+        {
+            e.ToTable("CreditCards");
+            e.Property(x => x.Name).HasMaxLength(100).IsRequired();
+            e.Property(x => x.CreditLimit).HasPrecision(18, 2);
+            e.HasIndex(x => new { x.UserId, x.RequestId }).IsUnique();
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
+            e.Property(x => x.UpdatedAt).IsConcurrencyToken();
+        });
+        builder.Entity<CardPurchase>(e =>
+        {
+            e.ToTable("CardPurchases");
+            e.Property(x => x.Description).HasMaxLength(250).IsRequired();
+            e.Property(x => x.Amount).HasPrecision(18, 2);
+            e.HasIndex(x => new { x.CardId, x.RequestId }).IsUnique();
+            e.HasOne(x => x.Card).WithMany().HasForeignKey(x => x.CardId).OnDelete(DeleteBehavior.Restrict);
+        });
+        builder.Entity<CardInstallment>(e =>
+        {
+            e.ToTable("CardInstallments");
+            e.Property(x => x.Amount).HasPrecision(18, 2);
+            e.HasIndex(x => new { x.PurchaseId, x.Number }).IsUnique();
+            e.HasIndex(x => x.BillMonth);
+            e.HasOne(x => x.Purchase).WithMany().HasForeignKey(x => x.PurchaseId).OnDelete(DeleteBehavior.Restrict);
+        });
+        builder.Entity<CardBillPayment>(e =>
+        {
+            e.ToTable("CardBillPayments");
+            e.Property(x => x.Amount).HasPrecision(18, 2);
+            e.HasIndex(x => new { x.CardId, x.BillMonth }).IsUnique().HasFilter("\"IsCancelled\" = FALSE");
+            e.HasIndex(x => x.TransactionId).IsUnique();
+            e.HasIndex(x => new { x.CardId, x.RequestId }).IsUnique();
+            e.HasOne(x => x.Card).WithMany().HasForeignKey(x => x.CardId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Transaction).WithMany().HasForeignKey(x => x.TransactionId).OnDelete(DeleteBehavior.Restrict);
+        });
 
         builder.Entity<User>().ToTable("Users");
         builder.Entity<Wallet>().ToTable("Wallets");
@@ -51,6 +105,95 @@ public class DuoDbContext
         builder.Entity<Loan>().ToTable("Loans");
         builder.Entity<LoanItem>().ToTable("LoanItems");
         builder.Entity<LoanEvent>().ToTable("LoanEvents");
+
+        builder.Entity<FinancialGoal>(entity =>
+        {
+            entity.ToTable("FinancialGoals");
+            entity.Property(x => x.Title).IsRequired().HasMaxLength(100);
+            entity.Property(x => x.Target).HasPrecision(18, 2);
+            entity.HasIndex(x => new { x.OwnerUserId, x.RequestId }).IsUnique();
+            entity.HasIndex(x => x.PartnerUserId);
+            entity.HasOne<User>().WithMany().HasForeignKey(x => x.OwnerUserId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<User>().WithMany().HasForeignKey(x => x.PartnerUserId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<Couple>().WithMany().HasForeignKey(x => x.CoupleId).OnDelete(DeleteBehavior.Restrict);
+            entity.Property(x => x.UpdatedAt).IsConcurrencyToken();
+        });
+
+        builder.Entity<GoalContribution>(entity =>
+        {
+            entity.ToTable("GoalContributions");
+            entity.Property(x => x.Amount).HasPrecision(18, 2);
+            entity.HasIndex(x => new { x.GoalId, x.UserId, x.RequestId }).IsUnique();
+            entity.HasOne<FinancialGoal>().WithMany().HasForeignKey(x => x.GoalId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<ScheduledBill>(entity =>
+        {
+            entity.ToTable("ScheduledBills");
+            entity.Property(x => x.Description).IsRequired().HasMaxLength(250);
+            entity.Property(x => x.Amount).HasPrecision(18, 2);
+            entity.Property(x => x.UpdatedAt).IsConcurrencyToken();
+            entity.HasIndex(x => new { x.UserId, x.SeriesId, x.Occurrence }).IsUnique();
+            entity.HasIndex(x => new { x.UserId, x.DueDate });
+            entity.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<Category>().WithMany().HasForeignKey(x => x.CategoryId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<MonthlyBudget>(entity =>
+        {
+            entity.ToTable("MonthlyBudgets");
+            entity.Property(x => x.Month).HasMaxLength(7).IsRequired();
+            entity.Property(x => x.Limit).HasPrecision(18,2);
+            entity.Property(x => x.UpdatedAt).IsConcurrencyToken();
+            entity.HasIndex(x => new { x.UserId, x.Month, x.CategoryId }).IsUnique();
+            entity.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<Category>().WithMany().HasForeignKey(x => x.CategoryId).OnDelete(DeleteBehavior.Restrict);
+        });
+        builder.Entity<SupportRequest>(entity =>
+        {
+            entity.ToTable("SupportRequests");
+            entity.Property(x => x.Kind).HasMaxLength(24).IsRequired();
+            entity.Property(x => x.Message).HasMaxLength(2000).IsRequired();
+            entity.Property(x => x.Status).HasMaxLength(16).IsRequired();
+            entity.Property(x => x.Reply).HasMaxLength(2000);
+            entity.Property(x => x.UpdatedAt).IsConcurrencyToken();
+            entity.HasIndex(x => new { x.UserId,x.RequestId }).IsUnique();
+            entity.HasIndex(x => new { x.Status,x.CreatedAt });
+            entity.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<User>().WithMany().HasForeignKey(x => x.ReviewedByUserId).OnDelete(DeleteBehavior.Restrict);
+        });
+        builder.Entity<PaidMembership>(entity =>
+        {
+            entity.ToTable("PaidMemberships");
+            entity.Property(x => x.Plan).HasMaxLength(16).IsRequired();
+            entity.Property(x => x.Status).HasMaxLength(32).IsRequired();
+            entity.Property(x => x.PriceId).HasMaxLength(128).IsRequired();
+            entity.Property(x => x.CheckoutSessionId).HasMaxLength(128);
+            entity.Property(x => x.StripeSubscriptionId).HasMaxLength(128);
+            entity.Property(x => x.StripeCustomerId).HasMaxLength(128);
+            entity.Property(x => x.InviteHash).HasMaxLength(64);
+            entity.Property(x => x.UpdatedAt).IsConcurrencyToken();
+            entity.HasIndex(x => x.OwnerUserId).IsUnique().HasFilter("\"Open\" = TRUE");
+            entity.HasIndex(x => x.PartnerUserId).IsUnique().HasFilter("\"Open\" = TRUE AND \"PartnerUserId\" IS NOT NULL");
+            entity.HasIndex(x => x.CheckoutSessionId).IsUnique();
+            entity.HasIndex(x => x.StripeSubscriptionId).IsUnique();
+            entity.HasIndex(x => x.InviteHash).IsUnique();
+            entity.HasOne<User>().WithMany().HasForeignKey(x => x.OwnerUserId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<User>().WithMany().HasForeignKey(x => x.PartnerUserId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<CourtesyPass>(entity =>
+        {
+            entity.ToTable("CourtesyPasses");
+            entity.Property(x => x.Reason).IsRequired().HasMaxLength(250);
+            entity.Property(x => x.RevocationReason).HasMaxLength(250);
+            entity.Property(x => x.UpdatedAt).IsConcurrencyToken();
+            entity.HasIndex(x => x.UserId).IsUnique().HasFilter("\"RevokedAt\" IS NULL");
+            entity.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<User>().WithMany().HasForeignKey(x => x.GrantedByUserId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<User>().WithMany().HasForeignKey(x => x.RevokedByUserId).OnDelete(DeleteBehavior.Restrict);
+        });
 
         builder.Entity<ApplicationUser>(entity =>
         {
@@ -123,6 +266,10 @@ public class DuoDbContext
 
             entity.Property(x => x.Notes)
                 .HasMaxLength(1000);
+
+            entity.HasOne<ScheduledBill>().WithMany().HasForeignKey(x => x.ScheduledBillId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasIndex(x => x.ScheduledBillId).IsUnique()
+                .HasFilter("\"ScheduledBillId\" IS NOT NULL AND \"IsConfirmed\" = TRUE");
 
             entity.HasOne(x => x.Wallet)
                 .WithMany(x => x.Transactions)

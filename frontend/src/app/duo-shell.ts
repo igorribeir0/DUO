@@ -8,6 +8,66 @@ import {
 } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 
+interface InsightMonth {
+  month: string; income: number; expenses: number; result: number;
+  savingsRate: number | null; entryCount: number; isPartial: boolean;
+}
+interface Insights {
+  month: string; currentMonth: string; asOf: string; months: InsightMonth[];
+  focus: InsightMonth; previous: InsightMonth | null;
+  topCategories: { name: string; amount: number; percentage: number }[];
+  achievements: string[]; basis: 'cash';
+}
+interface Goal {
+  id: string; title: string; target: number; dueDate: string | null; archived: boolean;
+  updatedAt: string | null; createdAt: string; shared: boolean; owner: boolean; writable: boolean;
+  saved: number; ownSaved: number; progress: number;
+}
+interface GoalEntry {
+  id: string; amount: number; withdrawal: boolean; createdAt: string; mine: boolean;
+}
+interface GoalPage { total: number; page: number; pageSize: number; goals: Goal[]; }
+interface ScheduledBill {
+  id: string; seriesId: string; occurrence: number; occurrenceCount: number;
+  description: string; amount: number; type: number; categoryId: string | null;
+  dueDate: string; updatedAt: string | null; status: 'pending' | 'overdue' | 'settled' | 'cancelled';
+  settlement: { id: string; walletId: string; transactionDate: string } | null;
+}
+interface BillCalendarData {
+  month: string; today: string; payable: number; receivable: number;
+  overduePayable: number; overdueReceivable: number; overdueCount: number; bills: ScheduledBill[];
+}
+interface AdminAccount {
+  userId: string; name: string; email: string | null; emailConfirmed: boolean;
+  active: boolean; createdAt: string; lockoutEnd: string | null;
+}
+interface BudgetRow { id:string; categoryId:string; name:string; limit:number; spent:number; percentage:number; remaining:number; status:string; updatedAt:string|null; }
+interface BudgetPage { month:string; categories:{id:string;name:string}[]; budgets:BudgetRow[]; }
+interface AlertsPage { today:string; horizon:string; bills:{id:string;description:string;amount:number;dueDate:string;type:number;overdue:boolean}[]; budgets:{id:string;name:string;limit:number;spent:number;status:string}[]; }
+interface CashReport { month:string; income:number; expenses:number; result:number; rows:{date:string;description:string;wallet:string;category:string;type:string;amount:number}[]; }
+interface SupportTicket { id:string; kind:string; message:string; status:string; reply:string|null; createdAt:string; updatedAt?:string|null; }
+interface MembershipStatus {
+  kind: 'courtesy' | 'pilot' | 'paid' | 'required';
+  courtesy: { startsAt: string; endsAt: string | null } | null;
+  checkoutAvailable: boolean; requiresSubscription: boolean; canUse: boolean; syncFailed: boolean;
+  subscription: { plan: 'individual' | 'couple'; monthlyCents: number; status: string; paidUntil: string | null;
+    owner: boolean; partnerAssigned: boolean; canInvite: boolean; canManage: boolean; canResume: boolean } | null;
+}
+interface PlanQuotes {
+  individualMonthlyCents: number | null; coupleMonthlyCents: number | null;
+  savingsCents: number | null; checkoutAvailable: boolean;
+}
+interface AdminDetails {
+  courtesyEnabled: boolean;
+  courtesy: { startsAt: string; endsAt: string | null; active: boolean } | null;
+  account: AdminAccount & { updatedAt: string | null; accessFailedCount: number; twoFactorEnabled: boolean; hasPassword: boolean };
+  maintenanceEnabled: boolean;
+  wallets: number; transactions: number; categories: number; loans: number; linked: boolean;
+}
+interface AdminOverview {
+  accounts: number; activeAccounts: number; confirmedAccounts: number; newToday: number;
+  linkedCouples: number; wallets: number; transactions: number; loans: number; emailConfigured: boolean;
+}
 interface AuthResponse {
   userId: string;
   name: string;
@@ -16,6 +76,21 @@ interface AuthResponse {
   expiresAt: string;
 }
 
+interface CardBill {
+  month: string;
+  dueDate: string;
+  amount: number;
+  isPaid: boolean;
+  paymentId: string | null;
+}
+interface CreditCard {
+  id: string; name: string; creditLimit: number; dueDay: number;
+  outstanding: number; available: number; bills: CardBill[];
+}
+interface CardPurchase {
+  id: string; description: string; amount: number; purchaseDate: string; isCancelled: boolean;
+  installments: { number: number; billMonth: string; amount: number; isPaid: boolean }[];
+}
 interface Wallet {
   id: string;
   name: string;
@@ -66,7 +141,17 @@ interface Dashboard {
   expensesByCategory: { categoryId: string | null; name: string; amount: number; percentage: number }[];
 }
 
+interface PhotoBundle {
+  enabled: boolean;
+  profile?: string | null;
+  cover?: string | null;
+  partner?: string | null;
+  coupleId?: string | null;
+  partnerId?: string | null;
+}
+
 interface Couple {
+  linkedAt?: string | null;
   coupleId?: string;
   hasCouple: boolean;
   isLinked?: boolean;
@@ -142,7 +227,7 @@ interface Loan {
   standalone: true,
   imports: [FormsModule, CurrencyPipe, DatePipe],
   templateUrl: './duo-shell.html',
-  styleUrl: './duo-shell.scss'
+  styleUrls: ['./duo-shell.scss', './duo-experience.scss']
 })
 export class DuoShell {
   private readonly http = inject(HttpClient);
@@ -157,11 +242,262 @@ export class DuoShell {
   private actionToken = '';
   repeatPassword = '';
   profileName = '';
+  readonly photos = signal<PhotoBundle | null>(null);
+  photoBusy = signal(false);
+  photoDraft: { kind: 'profile' | 'couple'; blob: Blob; preview: string; coupleId?: string } | null = null;
+  private photoTimer: ReturnType<typeof setTimeout> | undefined;
   currentPassword = '';
   newPassword = '';
   confirmNewPassword = '';
   exportPassword = '';
-  tab: 'home' | 'finance' | 'couple' | 'loans' | 'account' = 'home';
+  tab: 'home' | 'finance' | 'couple' | 'loans' | 'account' | 'insights' | 'cards' | 'goals' | 'bills' | 'plus' | 'admin' | 'planning' | 'reports' | 'support' = 'home';
+  readonly adminAvailable = signal(false);
+  readonly adminUnlocked = signal(false);
+  readonly adminBusy = signal(false);
+  readonly adminOverview = signal<AdminOverview | null>(null);
+  readonly adminResults = signal<{ total: number; page: number; pageSize: number; users: AdminAccount[] } | null>(null);
+  readonly adminDetails = signal<AdminDetails | null>(null);
+  adminPassword = '';
+  adminCode = '';
+  adminQuery = '';
+  adminReason = '';
+  private adminToken = '';
+  private adminGeneration = 0;
+  private adminTimer: ReturnType<typeof setTimeout> | undefined;
+  readonly reminderPreference=signal<{enabled:boolean;available:boolean}|null>(null);
+  setReminders(enabled:boolean):void{
+    void this.mutate(()=>firstValueFrom(this.http.put('/api/account/reminders',{enabled},this.authHeaders())),
+      enabled?'Lembretes ativados.':'Lembretes desativados.');
+  }
+  cancelSupport(ticket:SupportTicket):void{
+    if(!window.confirm('Cancelar este protocolo?'))return;
+    void this.mutate(()=>this.post('account/support/'+ticket.id+'/cancel'),'Solicitação cancelada.');
+  }
+  eraseIndependentAccount(ticket:SupportTicket):void{
+    if(ticket.kind!=='deletion'||ticket.status!=='open')return;
+    if(window.prompt('Após revisar retenção e vínculos, digite EXCLUIR para remover definitivamente os dados individuais deste protocolo. Não há desfazer.')!=='EXCLUIR')return;
+    void this.adminRead<{message:string}>('support/'+ticket.id+'/erase',{confirmRequestId:ticket.id},result=>{
+      this.adminSupport.set([]);this.adminDetails.set(null);this.adminSupportId='';this.adminReply='';this.notice.set(result.message);
+    });
+  }
+  readonly budgetPage=signal<BudgetPage|null>(null);
+  readonly planningAlerts=signal<AlertsPage|null>(null);
+  readonly cashReport=signal<CashReport|null>(null);
+  readonly supportTickets=signal<SupportTicket[]>([]);
+  readonly adminSupport=signal<SupportTicket[]>([]);
+  readonly adminErasureEnabled=signal(false);
+  adminReply='';
+  adminSupportId='';
+  planningMonth='';
+  reportMonth='';
+  budgetCategory='';
+  budgetLimit:number|null=null;
+  supportKind:'support'|'privacy'|'deletion'='support';
+  supportMessage='';
+  supportPassword='';
+  private supportRequestId='';
+  private supportFingerprint='';
+  get editingBudget():BudgetRow|undefined { return this.budgetPage()?.budgets.find(x=>x.categoryId===this.budgetCategory); }
+  chooseBudget():void { this.budgetLimit=this.editingBudget?.limit??null; }
+  saveBudget():void {
+    if(!this.budgetPage() || !this.budgetCategory || this.budgetLimit===null || this.budgetLimit<=0) return this.invalid('Informe categoria e limite positivo.');
+    void this.mutate(()=>firstValueFrom(this.http.put('/api/planning/budgets',{month:this.budgetPage()!.month,categoryId:this.budgetCategory,limit:this.budgetLimit,expectedUpdatedAt:this.editingBudget?.updatedAt??null},this.authHeaders())), 'Orçamento salvo.',()=>{this.budgetCategory='';this.budgetLimit=null;});
+  }
+  removeBudget(row:BudgetRow):void {
+    if(!window.confirm('Remover apenas este limite? Seus lançamentos serão mantidos.'))return;
+    const suffix=row.updatedAt?'?expectedUpdatedAt='+encodeURIComponent(row.updatedAt):'';
+    void this.mutate(()=>firstValueFrom(this.http.delete('/api/planning/budgets/'+row.id+suffix,this.authHeaders())),'Orçamento removido.',()=>{this.budgetCategory='';this.budgetLimit=null;});
+  }
+  private async refreshExtras(session:number):Promise<void> {
+    if(this.tab==='planning'){
+      const [page,alerts]=await Promise.all([firstValueFrom(this.http.get<BudgetPage>('/api/planning/budgets?month='+encodeURIComponent(this.planningMonth),this.authHeaders())),firstValueFrom(this.http.get<AlertsPage>('/api/planning/alerts',this.authHeaders()))]);
+      if(session!==this.session)return;
+      this.budgetPage.set(page);this.planningMonth=page.month;this.planningAlerts.set(alerts);
+    }else if(this.tab==='reports'){
+      const data=await firstValueFrom(this.http.get<CashReport>('/api/reports?month='+encodeURIComponent(this.reportMonth),this.authHeaders()));
+      if(session!==this.session)return;
+      this.cashReport.set(data);this.reportMonth=data.month;
+    }else if(this.tab==='account'){
+      const data=await firstValueFrom(this.http.get<{enabled:boolean;available:boolean}>('/api/account/reminders',this.authHeaders()));
+      if(session===this.session)this.reminderPreference.set(data);
+    }else if(this.tab==='support'){
+      const data=await firstValueFrom(this.http.get<SupportTicket[]>('/api/account/support',this.authHeaders()));
+      if(session!==this.session)return;
+      this.supportTickets.set(data);
+    }
+  }
+  async downloadReport():Promise<void>{
+    if(this.loading()||!this.cashReport())return;
+    if(!window.confirm('Baixar relatório financeiro privado neste dispositivo?'))return;
+    const session=this.session;this.loading.set(true);this.error.set('');
+    try{
+      const month=this.cashReport()!.month;
+      const blob=await firstValueFrom(this.http.get('/api/reports/xlsx?month='+encodeURIComponent(month),{...this.authHeaders(),responseType:'blob'}));
+      if(session!==this.session)return;
+      const url=URL.createObjectURL(blob),a=document.createElement('a');
+      a.href=url;a.download='duo-relatorio-'+month+'.xlsx';document.body.appendChild(a);
+      try{a.click();}finally{a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+    }catch(e:unknown){if(session===this.session)this.handleFailure(e);}finally{if(session===this.session)this.loading.set(false);}
+  }
+  printReport():void{
+    if(this.tab==='reports'&&this.cashReport()&&!this.loading())window.print();
+  }
+  sendSupport():void {
+    const message=this.supportMessage.trim();
+    if(message.length<10||message.length>2000)return this.invalid('Descreva sua solicitação em 10 a 2000 caracteres.');
+    if(this.supportKind==='deletion'&&(!this.supportPassword||!window.confirm('Solicitar exclusão? A conta não será apagada agora; o pedido será analisado. Cancele cobranças no portal.')))return;
+    const fingerprint=this.supportKind+'|'+message;
+    if(!this.supportRequestId||this.supportFingerprint!==fingerprint){this.supportRequestId=crypto.randomUUID();this.supportFingerprint=fingerprint;}
+    const body={requestId:this.supportRequestId,kind:this.supportKind,message,password:this.supportKind==='deletion'?this.supportPassword:null};
+    this.supportPassword='';
+    void this.mutate(()=>this.post('account/support',body),'Solicitação registrada. Acompanhe o protocolo.',()=>{this.supportMessage='';this.supportRequestId='';this.supportFingerprint='';});
+  }
+  loadAdminSupport():void{
+    this.adminSupportId='';this.adminReply='';
+    void this.adminRead<{tickets:SupportTicket[];erasureEnabled:boolean}>('support/list',{},data=>{
+      this.adminSupport.set(data.tickets);this.adminErasureEnabled.set(data.erasureEnabled);
+    });
+  }
+  replySupport(ticket:SupportTicket):void{
+    if(this.adminReply.trim().length<10||!window.confirm('Registrar resposta ao protocolo selecionado?'))return;
+    void this.adminRead<{message:string}>('support/'+ticket.id+'/reply',{confirmRequestId:ticket.id,reply:this.adminReply.trim(),expectedUpdatedAt:ticket.updatedAt??null},result=>{
+      this.adminSupport.set([]);this.adminSupportId='';this.adminReply='';this.notice.set(result.message);
+    });
+  }
+  readonly membership = signal<MembershipStatus | null>(null);
+  readonly planQuotes = signal<PlanQuotes | null>(null);
+  courtesyDays = 30;
+  courtesyPermanent = false;
+  readonly billingBusy = signal(false);
+  billingSeatCode = '';
+  readonly billingInvite = signal<{ code: string; expiresAt: string } | null>(null);
+  async openCheckout(plan: 'individual' | 'couple'): Promise<void> {
+    const quote = this.planQuotes();
+    const cents = plan === 'couple' ? quote?.coupleMonthlyCents : quote?.individualMonthlyCents;
+    if (!quote?.checkoutAvailable || cents == null || this.billingBusy() || this.loading()) return;
+    const current = this.membership();
+    if (!current || current.kind === 'courtesy' || (current.subscription && !current.subscription.canResume)) return;
+    if (!window.confirm('Contratar DUO ' + (plan === 'couple' ? 'Casal' : 'Individual') + ' por ' +
+      (cents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) +
+      ' por mês? A assinatura é recorrente. Confira as condições na página de pagamento.')) return;
+    await this.billingRedirect('/api/membership/checkout', { plan, expectedMonthlyCents: cents }, 'checkout.stripe.com');
+  }
+  async openBillingPortal(): Promise<void> {
+    await this.billingRedirect('/api/membership/portal', {}, 'billing.stripe.com');
+  }
+  private async billingRedirect(path: string, body: object, expectedHost: string): Promise<void> {
+    if (this.billingBusy() || this.loading()) return;
+    const session = this.session;
+    this.billingBusy.set(true);
+    this.error.set('');
+    try {
+      const result = await firstValueFrom(this.http.post<{ url: string }>(path, body, this.authHeaders()));
+      if (session !== this.session) return;
+      const url = new URL(result.url);
+      if (url.protocol !== 'https:' || url.hostname !== expectedHost || url.username || url.password || url.port)
+        throw new Error('Invalid payment URL');
+      window.location.assign(url.href);
+    } catch (error: unknown) {
+      if (session === this.session) this.handleFailure(error);
+    } finally {
+      if (session === this.session) this.billingBusy.set(false);
+    }
+  }
+  async inviteBillingSeat(): Promise<void> {
+    await this.billingAction('seats/invite', {}, 'Convite de assinatura criado. Compartilhe em privado.', true);
+  }
+  async acceptBillingSeat(): Promise<void> {
+    const code = this.billingSeatCode.trim();
+    if (!/^[a-fA-F0-9]{64}$/.test(code)) return this.invalid('Informe o código de 64 caracteres.');
+    if (!window.confirm('Aceitar a segunda vaga? Isto vincula somente a assinatura, não seus dados financeiros.')) return;
+    await this.billingAction('seats/accept', { code }, 'Vaga vinculada com sucesso.');
+  }
+  async leaveBillingSeat(): Promise<void> {
+    if (!window.confirm('Desvincular a segunda vaga? Isso não cancela a cobrança nem apaga o histórico financeiro.')) return;
+    await this.billingAction('seats/leave', {}, 'Vaga desvinculada.');
+  }
+  private async billingAction(action: string, body: object, message: string, invite = false): Promise<void> {
+    if (this.billingBusy() || this.loading()) return;
+    const session = this.session;
+    this.billingBusy.set(true); this.error.set('');
+    try {
+      const result = await firstValueFrom(this.http.post<{ code?: string; expiresAt?: string }>('/api/membership/' + action, body, this.authHeaders()));
+      if (session !== this.session) return;
+      this.billingInvite.set(invite && result?.code && result?.expiresAt ? { code: result.code, expiresAt: result.expiresAt } : null);
+      this.billingSeatCode = '';
+      await this.refreshMembership(session);
+      if (session === this.session) this.notice.set(message);
+    } catch (error: unknown) {
+      if (session === this.session) this.handleFailure(error);
+    } finally {
+      if (session === this.session) this.billingBusy.set(false);
+    }
+  }
+  private async refreshMembership(session: number): Promise<void> {
+    try {
+      const [status, quotes] = await Promise.all([
+        firstValueFrom(this.http.get<MembershipStatus>('/api/membership/me', this.authHeaders())),
+        firstValueFrom(this.http.get<PlanQuotes>('/api/membership/plans'))
+      ]);
+      if (session !== this.session) return;
+      this.membership.set(status);
+      this.planQuotes.set(quotes);
+    } catch (error: unknown) {
+      if (session !== this.session) return;
+      this.membership.set(null);
+      this.planQuotes.set(null);
+      if (error instanceof HttpErrorResponse && error.status === 401) throw error;
+    }
+  }
+  readonly bills = signal<BillCalendarData | null>(null);
+  billsMonth = '';
+  billFilter: 'all' | 'pending' | 'settled' | 'overdue' | 'cancelled' = 'all';
+  billForm = { description: '', amount: null as number | null, type: 2, categoryId: '', dueDate: '', months: 1 };
+  billSettlement: { id: string; walletId: string; date: string } | null = null;
+  private billRequestId = '';
+  private clearBills(): void {
+    this.bills.set(null);
+    this.billsMonth = '';
+    this.billFilter = 'all';
+    this.billForm = { description: '', amount: null, type: 2, categoryId: '', dueDate: '', months: 1 };
+    this.billSettlement = null;
+    this.billRequestId = '';
+  }
+  readonly goals = signal<GoalPage | null>(null);
+  readonly goalHistory = signal<{ goalId: string; entries: GoalEntry[] } | null>(null);
+  goalPage = 1;
+  goalForm = { title: '', target: null as number | null, dueDate: '', shared: false };
+  goalContribution: { id: string; amount: number | null; withdrawal: boolean } | null = null;
+  private goalRequestId = '';
+  private contributionRequestId = '';
+  private clearGoals(): void {
+    this.goals.set(null);
+    this.goalHistory.set(null);
+    this.goalPage = 1;
+    this.goalForm = { title: '', target: null, dueDate: '', shared: false };
+    this.goalContribution = null;
+    this.goalRequestId = '';
+    this.contributionRequestId = '';
+  }
+  readonly creditCards = signal<CreditCard[]>([]);
+  readonly cardPurchases = signal<CardPurchase[]>([]);
+  selectedCardId = '';
+  cardForm = { name: '', creditLimit: null as number | null, dueDay: 10 };
+  purchaseForm = { description: '', amount: null as number | null, installments: 1, purchaseDate: '', firstBillMonth: '' };
+  billWalletId = '';
+  private cardRequestId = '';
+  private purchaseRequestId = '';
+  private billRequestIds: Record<string, string> = {};
+  get selectedCard(): CreditCard | undefined { return this.creditCards().find(c => c.id === this.selectedCardId); }
+  readonly insights = signal<Insights | null>(null);
+  readonly insightsMessage = signal('');
+  insightsMonth = '';
+  readonly achievementCards = [
+    { id: 'recorded', icon: '✓', title: 'Começou a organizar', description: 'Pelo menos uma receita ou despesa registrada no período.' },
+    { id: 'threeMonths', icon: '✦', title: 'Criando consistência', description: 'Registros em pelo menos três meses do período.' },
+    { id: 'positiveMonth', icon: '↗', title: 'Um mês no positivo', description: 'Um mês concluído com receitas maiores que despesas.' },
+    { id: 'thousandResult', icon: '★', title: 'Marco de R$ 1.000', description: 'Um mês concluído com resultado de pelo menos R$ 1.000.' }
+  ];
   financeView: 'statement' | 'wallets' | 'categories' = 'statement';
   loanView: 'active' | 'pending' | 'history' = 'active';
   loanScope: 'all' | 'current' | 'previous' = 'all';
@@ -199,6 +535,13 @@ export class DuoShell {
   readonly balanceHidden = signal(false);
   readonly userName = signal('');
 
+  // Presentation only: monthly cash-flow ratio; no synthetic financial data.
+  cashflowShare(income: number, expenses: number): number {
+    const total = income + expenses;
+    return total > 0 ? this.chartWidth(income / total * 100) : 0;
+  }
+
+  readonly myUserId = signal('');
   toggleBalance(): void {
     this.balanceHidden.update(value => !value);
   }
@@ -377,12 +720,571 @@ export class DuoShell {
     }
   }
 
+  monthLabel(month: string, short = false): string {
+    const [year, number] = month.split('-');
+    const names = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
+      'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
+    const name = names[Number(number) - 1];
+    return name ? (short ? name.slice(0, 3) + '/' + year.slice(-2) : name + ' de ' + year) : month;
+  }
+
+  insightWidth(value: number): number {
+    const data = this.insights();
+    const max = Math.max(0, ...(data?.months.flatMap(m => [m.income, m.expenses]) ?? []));
+    return max > 0 ? this.chartWidth(value / max * 100) : 0;
+  }
+
+  private async refreshInsights(session: number): Promise<void> {
+    this.insights.set(null);
+    this.insightsMessage.set('');
+    const month = this.insightsMonth;
+    try {
+      const result = await firstValueFrom(this.http.get<Insights>('/api/insights' +
+        (month ? '?month=' + encodeURIComponent(month) : ''), this.authHeaders()));
+      if (session !== this.session || this.tab !== 'insights') return;
+      this.insights.set(result);
+      this.insightsMonth = result.month;
+    } catch (error: unknown) {
+      if (session !== this.session || this.tab !== 'insights') return;
+      if (error instanceof HttpErrorResponse && error.status === 401) throw error;
+      this.insightsMessage.set('Não foi possível carregar sua retrospectiva. Tente atualizar.');
+    }
+  }
+
+  async shiftInsightsMonth(direction: number): Promise<void> {
+    if (this.loading() || this.tab !== 'insights' || ![-1, 1].includes(direction)) return;
+    const data = this.insights();
+    if (!data) return;
+    const [year, month] = data.month.split('-').map(Number);
+    const next = year * 12 + month - 1 + direction;
+    const value = Math.floor(next / 12) + '-' + String(next % 12 + 1).padStart(2, '0');
+    if (value > data.currentMonth || value < '1900-01') return;
+    this.insightsMonth = value;
+    this.loading.set(true);
+    const session = this.session;
+    try { await this.refreshInsights(session); }
+    catch (error: unknown) { if (session === this.session) this.handleFailure(error); }
+    finally { this.loading.set(false); }
+  }
+
+  private async refreshCards(session: number): Promise<void> {
+    const cards = await firstValueFrom(this.http.get<CreditCard[]>('/api/cards', this.authHeaders()));
+    if (session !== this.session) return;
+    this.creditCards.set(cards);
+    if (!cards.some(c => c.id === this.selectedCardId)) {
+      this.selectedCardId = cards[0]?.id ?? '';
+      this.resetCardPurchase();
+    }
+    this.cardPurchases.set([]);
+    if (this.selectedCardId) {
+      const id = this.selectedCardId;
+      const purchases = await firstValueFrom(this.http.get<CardPurchase[]>('/api/cards/' + id + '/purchases', this.authHeaders()));
+      if (session === this.session && id === this.selectedCardId) this.cardPurchases.set(purchases);
+    }
+  }
+
+  selectCard(id: string): void {
+    if (this.loading() || id === this.selectedCardId) return;
+    if (this.purchaseRequestId && !window.confirm('Confira o histórico antes de abandonar a tentativa de compra. Trocar de cartão?')) return;
+    this.selectedCardId = id;
+    this.resetCardPurchase();
+    this.cardPurchases.set([]);
+    this.billWalletId = '';
+    void this.reload();
+  }
+
+  private resetCardPurchase(): void {
+    this.purchaseRequestId = '';
+    this.purchaseForm = { description: '', amount: null, installments: 1, purchaseDate: '', firstBillMonth: '' };
+  }
+
+  createCreditCard(): void {
+    const f = this.cardForm;
+    if (!f.name.trim() || !this.validAmount(f.creditLimit) || !Number.isInteger(f.dueDay) || f.dueDay < 1 || f.dueDay > 31)
+      return this.invalid('Informe nome, limite e dia de vencimento válidos.');
+    if (this.loading() || this.needsRefresh()) return;
+    if (!globalThis.crypto?.randomUUID) return this.invalid('Use uma conexão segura.');
+    this.cardRequestId ||= globalThis.crypto.randomUUID();
+    void this.mutate(() => this.post<{ id: string }>('cards', { ...f, requestId: this.cardRequestId }),
+      'Cartão cadastrado.', data => {
+        this.selectedCardId = data.id;
+        this.cardRequestId = '';
+        this.cardForm = { name: '', creditLimit: null, dueDay: 10 };
+        this.resetCardPurchase();
+      });
+  }
+
+  createCardPurchase(): void {
+    const f = this.purchaseForm;
+    const id = this.selectedCardId;
+    if (!id || !f.description.trim() || !this.validAmount(f.amount) || !Number.isInteger(f.installments) ||
+        f.installments < 1 || f.installments > 36 || !f.purchaseDate || !/^\d{4}-\d{2}$/.test(f.firstBillMonth))
+      return this.invalid('Informe a compra, data, quantidade de parcelas e mês da primeira fatura.');
+    if (this.loading() || this.needsRefresh()) return;
+    if (!globalThis.crypto?.randomUUID) return this.invalid('Use uma conexão segura.');
+    this.purchaseRequestId ||= globalThis.crypto.randomUUID();
+    void this.mutate(() => this.post('cards/' + id + '/purchases', {
+      ...f, firstBillMonth: f.firstBillMonth + '-01', requestId: this.purchaseRequestId
+    }), 'Compra registrada. Sua carteira não foi movimentada.', () => this.resetCardPurchase());
+  }
+
+  clearCardRequest(): void {
+    if (!window.confirm('Confira os registros antes de iniciar uma nova tentativa. Uma operação anterior pode ter sido salva.')) return;
+    this.cardRequestId = '';
+    this.resetCardPurchase();
+    this.billRequestIds = {};
+    this.cardForm = { name: '', creditLimit: null, dueDay: 10 };
+  }
+
+  payCardBill(bill: CardBill): void {
+    const cardId = this.selectedCardId;
+    const month = bill.month.slice(0, 7);
+    if (!cardId || bill.isPaid || !this.billWalletId) return this.invalid('Selecione a carteira de pagamento.');
+    if (this.loading() || this.needsRefresh()) return;
+    if (!window.confirm('Confirme que a fatura inteira foi realmente paga hoje, e que esse valor ainda não foi registrado no DUO.')) return;
+    if (!globalThis.crypto?.randomUUID) return this.invalid('Use uma conexão segura.');
+    const key = cardId + ':' + month;
+    this.billRequestIds[key] ||= globalThis.crypto.randomUUID();
+    void this.mutate(() => this.post('cards/' + cardId + '/bills/' + month + '/pay',
+      { requestId: this.billRequestIds[key], walletId: this.billWalletId, expectedAmount: bill.amount }),
+      'Pagamento registrado. Limite liberado e saldo da carteira atualizado.', () => {
+        delete this.billRequestIds[key];
+        this.billWalletId = '';
+      });
+  }
+
+  canCancelCardPurchase(purchase: CardPurchase): boolean {
+    return !purchase.isCancelled && !purchase.installments.some(i => i.isPaid);
+  }
+
+  cancelCardPurchase(purchase: CardPurchase): void {
+    if (purchase.isCancelled || purchase.installments.some(i => i.isPaid)) return;
+    if (!window.confirm('Cancelar o registro desta compra? Isso não solicita um estorno ao banco.')) return;
+    void this.mutate(() => this.post('cards/' + this.selectedCardId + '/purchases/' + purchase.id + '/cancel'),
+      'Compra cancelada. Limite atualizado.');
+  }
+
+  cancelCardPayment(bill: CardBill): void {
+    if (!bill.paymentId || !bill.isPaid) return;
+    if (!window.confirm('Estornar apenas o lançamento incorreto no DUO? Não use esta opção se a fatura foi realmente paga e o pagamento continua válido.')) return;
+    void this.mutate(() => this.post('cards/' + this.selectedCardId + '/payments/' + bill.paymentId + '/cancel'),
+      'Lançamento estornado. Fatura reaberta.');
+  }
+
+  private async refreshGoals(session: number): Promise<void> {
+    this.goals.set(null);
+    this.goalHistory.set(null);
+    const result = await firstValueFrom(this.http.get<GoalPage>('/api/goals?page=' + this.goalPage, this.authHeaders()));
+    if (session === this.session && this.tab === 'goals') this.goals.set(result);
+  }
+  changeGoalPage(page: number): void {
+    if (this.loading() || page < 1) return;
+    this.goalPage = page;
+    this.goalContribution = null;
+    void this.reload();
+  }
+  async viewGoalHistory(id: string): Promise<void> {
+    if (this.loading() || this.tab !== 'goals') return;
+    this.loading.set(true);
+    const session = this.session;
+    this.goalHistory.set(null);
+    try {
+      const entries = await firstValueFrom(this.http.get<GoalEntry[]>('/api/goals/' + id + '/history', this.authHeaders()));
+      if (session === this.session && this.tab === 'goals') this.goalHistory.set({ goalId: id, entries });
+    } catch (error: unknown) {
+      if (session === this.session) this.handleFailure(error);
+    } finally { this.loading.set(false); }
+  }
+  createGoal(): void {
+    const form = this.goalForm;
+    if (form.title.trim().length < 2 || !this.validAmount(form.target)) return this.invalid('Informe um nome e valor válidos.');
+    const coupleId = form.shared && this.couple()?.isLinked ? this.couple()?.coupleId : null;
+    if (form.shared && !coupleId) return this.invalid('Vincule um casal antes de criar uma meta compartilhada.');
+    if (form.shared && !window.confirm('O parceiro poderá consultar esta meta e suas contribuições, inclusive no histórico após desvincular. Continuar?')) return;
+    this.goalRequestId ||= crypto.randomUUID();
+    void this.mutate(() => this.post('goals', { requestId: this.goalRequestId, title: form.title.trim(),
+      target: form.target, dueDate: form.dueDate || null, coupleId: coupleId || null }), 'Meta criada.', () => {
+      this.goalForm = { title: '', target: null, dueDate: '', shared: false };
+      this.goalRequestId = '';
+      this.goalPage = 1;
+    });
+  }
+  openGoalContribution(goal: Goal, withdrawal: boolean): void {
+    if (this.loading() || this.needsRefresh() || goal.archived || !goal.writable) return;
+    this.goalContribution = { id: goal.id, amount: null, withdrawal };
+    this.contributionRequestId = crypto.randomUUID();
+  }
+  saveGoalContribution(goal: Goal): void {
+    const form = this.goalContribution;
+    if (!form || form.id !== goal.id || !this.validAmount(form.amount)) return this.invalid('Informe um valor válido.');
+    if (form.amount > (form.withdrawal ? goal.ownSaved : Math.round((goal.target - goal.saved) * 100) / 100))
+      return this.invalid('Valor superior ao disponível para esta operação.');
+    this.contributionRequestId ||= crypto.randomUUID();
+    void this.mutate(() => this.post('goals/' + goal.id + '/contributions', {
+      requestId: this.contributionRequestId, amount: form.amount, withdrawal: form.withdrawal
+    }), 'Contribuição registrada.', () => { this.goalContribution = null; this.contributionRequestId = ''; });
+  }
+  archiveGoal(goal: Goal): void {
+    if (!goal.owner || !goal.writable || !window.confirm(goal.archived ? 'Reativar esta meta?' : 'Arquivar esta meta? O histórico será preservado.')) return;
+    void this.mutate(() => this.post('goals/' + goal.id + '/archive', { archived: !goal.archived, expectedUpdatedAt: goal.updatedAt }),
+      goal.archived ? 'Meta reativada.' : 'Meta arquivada.');
+  }
+
+  private async refreshBills(session: number): Promise<void> {
+    this.bills.set(null);
+    const data = await firstValueFrom(this.http.get<BillCalendarData>('/api/bills' +
+      (this.billsMonth ? '?month=' + encodeURIComponent(this.billsMonth) : ''), this.authHeaders()));
+    if (session === this.session && this.tab === 'bills') {
+      this.bills.set(data);
+      this.billsMonth = data.month;
+      if (!this.billForm.dueDate) this.billForm.dueDate = data.today;
+    }
+  }
+  billMonthLabel(value: string): string {
+    const [year, month] = value.split('-');
+    const names = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
+    return (names[Number(month) - 1] ?? month) + ' de ' + year;
+  }
+  shiftBillsMonth(direction: number): void {
+    if (this.loading() || !this.billsMonth || ![-1, 1].includes(direction)) return;
+    const [year, month] = this.billsMonth.split('-').map(Number);
+    const next = year * 12 + month - 1 + direction;
+    const value = Math.floor(next / 12) + '-' + String(next % 12 + 1).padStart(2, '0');
+    if (value < '1900-01' || value > '2100-12') return;
+    this.billsMonth = value;
+    this.billSettlement = null;
+    void this.reload();
+  }
+  get billGroups(): { date: string; entries: ScheduledBill[] }[] {
+    const groups = new Map<string, ScheduledBill[]>();
+    for (const bill of this.bills()?.bills ?? []) {
+      if (this.billFilter !== 'all' && (this.billFilter === 'pending'
+        ? !['pending', 'overdue'].includes(bill.status) : bill.status !== this.billFilter)) continue;
+      const entries = groups.get(bill.dueDate) ?? [];
+      entries.push(bill);
+      groups.set(bill.dueDate, entries);
+    }
+    return [...groups].map(([date, entries]) => ({ date, entries }));
+  }
+  billStatus(status: ScheduledBill['status']): string {
+    return { pending: 'Pendente', overdue: 'Vencida', settled: 'Baixada', cancelled: 'Cancelada' }[status];
+  }
+  createBill(): void {
+    const form = this.billForm;
+    if (form.description.trim().length < 2 || !this.validAmount(form.amount) || !form.dueDate ||
+      !Number.isInteger(form.months) || form.months < 1 || form.months > 24) return this.invalid('Informe os dados da conta.');
+    if (!window.confirm(form.months > 1 ? 'Criar ' + form.months + ' vencimentos mensais?' : 'Criar este vencimento?')) return;
+    this.billRequestId ||= crypto.randomUUID();
+    void this.mutate(() => this.post('bills', { requestId: this.billRequestId, description: form.description.trim(),
+      amount: form.amount, type: form.type, categoryId: form.categoryId || null, dueDate: form.dueDate, months: form.months }),
+      'Conta registrada no calendário.', () => {
+        this.billsMonth = form.dueDate.slice(0, 7);
+        this.billForm = { description: '', amount: null, type: 2, categoryId: '', dueDate: '', months: 1 };
+        this.billRequestId = '';
+      });
+  }
+  openBillSettlement(bill: ScheduledBill): void {
+    if (this.loading() || this.needsRefresh() || !['pending', 'overdue'].includes(bill.status)) return;
+    const wallet = this.dashboard()?.wallets[0];
+    this.billSettlement = { id: bill.id, walletId: wallet?.id ?? '', date: this.bills()?.today ?? '' };
+  }
+  settleBill(bill: ScheduledBill): void {
+    const form = this.billSettlement;
+    if (!form || form.id !== bill.id || !form.walletId || !form.date) return this.invalid('Escolha a carteira e a data efetiva.');
+    if (!window.confirm('Registrar a baixa integral? Isso altera o saldo da carteira.')) return;
+    void this.mutate(() => this.post('bills/' + bill.id + '/settle', {
+      walletId: form.walletId, date: form.date, expectedUpdatedAt: bill.updatedAt
+    }), 'Baixa registrada no extrato.', () => { this.billSettlement = null; });
+  }
+  changeBill(bill: ScheduledBill, action: 'reverse' | 'cancel'): void {
+    if (!window.confirm(action === 'reverse' ? 'Estornar a baixa e reabrir esta conta? O saldo será atualizado.' : 'Cancelar este vencimento? Outros meses da série não serão alterados.')) return;
+    void this.mutate(() => this.post('bills/' + bill.id + '/' + action, { expectedUpdatedAt: bill.updatedAt }),
+      action === 'reverse' ? 'Baixa estornada.' : 'Conta cancelada.', () => { this.billSettlement = null; });
+  }
+
+  private photoSrc(value?: string | null): string | null {
+    return value ? 'data:image/jpeg;base64,' + value : null;
+  }
+
+  get avatarSrc(): string | null { return this.photoSrc(this.photos()?.profile); }
+  get coverSrc(): string | null {
+    const photos = this.photos();
+    return this.couple()?.isLinked && photos?.coupleId === this.couple()?.coupleId
+      ? this.photoSrc(photos?.cover) : null;
+  }
+  memberAvatar(member: { userId: string; isMe: boolean }): string | null {
+    if (member.isMe) return this.avatarSrc;
+    const photos = this.photos();
+    return this.couple()?.isLinked && photos?.coupleId === this.couple()?.coupleId &&
+      photos?.partnerId === member.userId ? this.photoSrc(photos?.partner) : null;
+  }
+
+  initials(name: string): string {
+    return name.trim().split(/\s+/).filter(Boolean).slice(0, 2).map(s => s.charAt(0).toUpperCase()).join('') || 'D';
+  }
+
+  get linkedDays(): number | null {
+    const date = this.couple()?.linkedAt;
+    if (!date) return null;
+    const ms = Date.parse(date);
+    return Number.isFinite(ms) ? Math.max(0, Math.floor((Date.now() - ms) / 86400000)) : null;
+  }
+
+  private clearSharedPhotos(): void {
+    clearTimeout(this.photoTimer);
+    const bundle = this.photos();
+    if (bundle) this.photos.set({ enabled: bundle.enabled, profile: bundle.profile });
+  }
+
+  private async refreshPhotos(session: number): Promise<void> {
+    this.clearSharedPhotos();
+    try {
+      const result = await firstValueFrom(this.http.get<PhotoBundle>('/api/photos/me', this.authHeaders()));
+      if (session !== this.session) return;
+      if (!this.couple()?.isLinked || result.coupleId !== this.couple()?.coupleId) {
+        this.photos.set({ enabled: result.enabled, profile: result.profile });
+      } else {
+        this.photos.set(result);
+        this.photoTimer = setTimeout(() => this.clearSharedPhotos(), 60000);
+      }
+    } catch (error: unknown) {
+      if (session !== this.session) return;
+      this.photos.set(null);
+      if (error instanceof HttpErrorResponse && error.status === 401) throw error;
+      // Personalization failure must never block access to finances.
+    }
+  }
+
+  discardPhoto(): void {
+    if (this.photoDraft) URL.revokeObjectURL(this.photoDraft.preview);
+    this.photoDraft = null;
+  }
+
+  async preparePhoto(event: Event, kind: 'profile' | 'couple'): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file || this.loading() || this.photoBusy()) return;
+    if (file.size > 12 * 1024 * 1024) return this.invalid('Selecione uma foto de até 12 MB.');
+    const coupleId = kind === 'couple' ? this.couple()?.coupleId : undefined;
+    if (kind === 'couple' && (!coupleId || !this.couple()?.isLinked)) return;
+    this.discardPhoto();
+    this.photoBusy.set(true);
+    this.error.set('');
+    const session = this.session;
+    const tab = this.tab;
+    const url = URL.createObjectURL(file);
+    try {
+      const image = new Image();
+      image.src = url;
+      await image.decode();
+      if (!image.naturalWidth || !image.naturalHeight || image.naturalWidth * image.naturalHeight > 40000000)
+        throw new Error('invalid dimensions');
+      const canvas = document.createElement('canvas');
+      const scale = Math.min(1, 960 / Math.max(image.naturalWidth, image.naturalHeight));
+      canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+      canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+      const ctx = canvas.getContext('2d');
+      if (!ctx) throw new Error('canvas unavailable');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+      let blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/jpeg', .82));
+      if (blob && blob.size > 512 * 1024)
+        blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/jpeg', .55));
+      if (!blob || blob.size > 512 * 1024 || blob.type !== 'image/jpeg') throw new Error('invalid image');
+      if (session !== this.session || this.tab !== tab || (kind === 'couple' && this.couple()?.coupleId !== coupleId)) return;
+      this.photoDraft = { kind, blob, preview: URL.createObjectURL(blob), coupleId };
+    } catch {
+      if (session === this.session) this.error.set('Não foi possível abrir a imagem. Tente uma foto JPG, PNG ou WebP.');
+    } finally {
+      URL.revokeObjectURL(url);
+      this.photoBusy.set(false);
+    }
+  }
+
+  savePhoto(): void {
+    const draft = this.photoDraft;
+    if (!draft || this.photoBusy() || this.loading() || this.needsRefresh()) return;
+    if (draft.kind === 'couple' && (!this.couple()?.isLinked || draft.coupleId !== this.couple()?.coupleId)) {
+      this.discardPhoto();
+      return this.invalid('O vínculo mudou. Atualize o espaço do casal.');
+    }
+    if (!window.confirm(draft.kind === 'couple' ? 'Salvar esta foto para os dois integrantes? Use somente imagens que ambos concordam em compartilhar.' : 'Salvar esta foto de perfil? Seu parceiro atual poderá vê-la.')) return;
+    const body = new FormData();
+    body.append('photo', draft.blob, 'photo.jpg');
+    const path = draft.kind === 'profile' ? '/api/photos/profile' : '/api/photos/couples/' + draft.coupleId;
+    void this.mutate(() => firstValueFrom(this.http.put(path, body, this.authHeaders())), 'Foto atualizada!', () => this.discardPhoto());
+  }
+
+  removePhoto(kind: 'profile' | 'couple'): void {
+    const id = this.couple()?.coupleId;
+    if (kind === 'couple' && !id) return;
+    if (!window.confirm('Remover a foto?')) return;
+    const path = kind === 'profile' ? '/api/photos/profile' : '/api/photos/couples/' + id;
+    void this.mutate(() => firstValueFrom(this.http.delete(path, this.authHeaders())), 'Foto removida.', () => this.discardPhoto());
+  }
+
+  async copyInvitation(): Promise<void> {
+    const token = this.invitation()?.token;
+    if (!token) return;
+    try {
+      await navigator.clipboard.writeText(token);
+      this.notice.set('Convite copiado. Compartilhe apenas com a pessoa escolhida.');
+    } catch { this.error.set('Copie o código manualmente pelo campo do convite.'); }
+  }
+
+  private async discoverAdmin(session: number): Promise<void> {
+    try {
+      const data = await firstValueFrom(this.http.get<{ available: boolean }>('/api/admin/status', this.authHeaders()));
+      if (session === this.session) this.adminAvailable.set(data.available === true);
+    } catch {
+      if (session === this.session) this.adminAvailable.set(false);
+    }
+  }
+
+  openAdmin(): void {
+    if (!this.adminAvailable() || this.loading()) return;
+    this.selectTab('admin');
+  }
+
+  private adminHeaders(token = this.adminToken) {
+    return { headers: new HttpHeaders({ Authorization: 'Bearer ' + this.accessToken, 'X-Duo-Admin-Session': token }) };
+  }
+
+  closeAdmin(): void {
+    const headers = this.adminHeaders();
+    const hadToken = !!this.adminToken;
+    ++this.adminGeneration;
+    clearTimeout(this.adminTimer);
+    this.adminToken = '';
+    this.adminUnlocked.set(false);
+    this.adminBusy.set(false);
+    this.adminOverview.set(null);
+    this.adminResults.set(null);
+    this.adminDetails.set(null);
+    this.adminSupport.set([]);this.adminErasureEnabled.set(false);this.adminReply='';this.adminSupportId='';
+    this.adminPassword = '';
+    this.adminCode = '';
+    this.adminQuery = '';
+    this.adminReason = '';
+    this.courtesyDays = 30;
+    this.courtesyPermanent = false;
+    if (hadToken) void firstValueFrom(this.http.post('/api/admin/lock', {}, headers)).catch(() => {});
+  }
+
+  async unlockAdmin(): Promise<void> {
+    if (!this.adminAvailable() || this.adminBusy() || this.tab !== 'admin' || !this.adminPassword || !/^\d{6}$/.test(this.adminCode)) return;
+    const generation = this.adminGeneration;
+    const session = this.session;
+    const auth = this.authHeaders();
+    this.adminBusy.set(true);
+    this.error.set('');
+    try {
+      const result = await firstValueFrom(this.http.post<{ token: string; expiresAt: string }>('/api/admin/unlock',
+        { password: this.adminPassword, code: this.adminCode }, auth));
+      if (session !== this.session || generation !== this.adminGeneration || this.tab !== 'admin') {
+        void firstValueFrom(this.http.post('/api/admin/lock', {}, { headers: auth.headers.set('X-Duo-Admin-Session', result.token) })).catch(() => {});
+        return;
+      }
+      const ttl = Date.parse(result.expiresAt) - Date.now();
+      if (!Number.isFinite(ttl) || ttl <= 0) return this.invalid('Sessão administrativa expirada.');
+      this.adminToken = result.token;
+      this.adminUnlocked.set(true);
+      this.adminTimer = setTimeout(() => {
+        this.closeAdmin();
+        this.notice.set('Sessão administrativa encerrada. Autentique-se novamente.');
+      }, Math.min(ttl, 300000));
+    } catch (error: unknown) {
+      if (generation === this.adminGeneration && session === this.session) this.error.set(this.message(error));
+    } finally {
+      if (generation === this.adminGeneration && session === this.session) {
+        this.adminPassword = '';
+        this.adminCode = '';
+        this.adminBusy.set(false);
+      }
+    }
+  }
+
+  private async adminRead<T>(path: string, body: object, apply: (result: T) => void): Promise<void> {
+    if (!this.adminUnlocked() || this.tab !== 'admin' || this.adminBusy()) return;
+    if (this.adminReason.trim().length < 8) return this.invalid('Informe o motivo da consulta, sem senhas ou dados desnecessários.');
+    const generation = this.adminGeneration;
+    const session = this.session;
+    this.adminBusy.set(true);
+    this.error.set('');
+    this.notice.set('');
+    try {
+      const data = await firstValueFrom(this.http.post<T>('/api/admin/' + path, { ...body, reason: this.adminReason.trim() }, this.adminHeaders()));
+      if (generation === this.adminGeneration && session === this.session) apply(data);
+    } catch (error: unknown) {
+      if (generation === this.adminGeneration && session === this.session) {
+        if (error instanceof HttpErrorResponse && [401, 403].includes(error.status)) this.closeAdmin();
+        this.error.set(this.message(error));
+      }
+    } finally {
+      if (generation === this.adminGeneration && session === this.session) this.adminBusy.set(false);
+    }
+  }
+
+  loadAdminOverview(): void {
+    void this.adminRead<AdminOverview>('overview', {}, data => this.adminOverview.set(data));
+  }
+  searchAdminUsers(page = 1): void {
+    this.adminDetails.set(null);
+    this.adminResults.set(null);
+    void this.adminRead<{ total: number; page: number; pageSize: number; users: AdminAccount[] }>('users/search',
+      { query: this.adminQuery.trim(), page }, data => this.adminResults.set(data));
+  }
+  viewAdminUser(id: string): void {
+    this.adminDetails.set(null);
+    void this.adminRead<AdminDetails>('users/' + id + '/details', {}, data => this.adminDetails.set(data));
+  }
+  sendAdminRecovery(id: string): void {
+    if (!window.confirm('Enviar link de recuperação somente ao e-mail cadastrado? O cliente escolherá a senha.')) return;
+    void this.adminRead<{ message: string }>('users/' + id + '/send-recovery', {}, data => this.notice.set(data.message));
+  }
+
+  changeCourtesy(id: string, operation: 'grant' | 'revoke'): void {
+    const detail = this.adminDetails();
+    if (!detail?.courtesyEnabled || detail.account.userId !== id || this.adminBusy()) return;
+    const days = operation === 'grant' && !this.courtesyPermanent ? this.courtesyDays : null;
+    if (operation === 'grant' && !this.courtesyPermanent && (days === null || !Number.isInteger(days) || days < 1 || days > 3650))
+      return this.invalid('Informe de 1 a 3650 dias.');
+    const duration = days === null ? 'sem vencimento' : 'por ' + days + ' dias';
+    if (!window.confirm((operation === 'grant' ? 'Conceder acesso de cortesia ' + duration + '?' : 'Revogar o passe de cortesia?') + '\nConta: ' + detail.account.email)) return;
+    void this.adminRead<{ message: string }>('users/' + id + '/courtesy/' + operation,
+      { confirmUserId: id, days, permanent: operation === 'grant' && this.courtesyPermanent }, result => {
+        this.adminDetails.set(null);
+        this.courtesyDays = 30;
+        this.courtesyPermanent = false;
+        this.notice.set(result.message + ' Consulte os detalhes novamente.');
+      });
+  }
+
+  maintainAdminUser(id: string, operation: 'revoke-sessions' | 'unlock-account' | 'require-password-reset'): void {
+    const detail = this.adminDetails();
+    if (!detail?.maintenanceEnabled || detail.account.userId !== id || this.adminBusy()) return;
+    const descriptions = {
+      'revoke-sessions': 'Revogar as sessões atuais desta conta?',
+      'unlock-account': 'Remover o bloqueio e zerar as tentativas falhas desta conta?',
+      'require-password-reset': 'Invalidar a senha atual e encerrar as sessões? O titular precisará criar outra senha pelo e-mail confirmado. Se o envio falhar, será preciso reenviar a recuperação.'
+    };
+    if (!window.confirm(descriptions[operation] + '\nConta: ' + detail.account.email)) return;
+    void this.adminRead<{ message: string; recoverySent: boolean | null }>(
+      'users/' + id + '/maintenance/' + operation, { confirmUserId: id }, result => {
+        this.adminDetails.set(null);
+        this.notice.set(result.message + ' Consulte os detalhes novamente.');
+      });
+  }
+
   private authHeaders() {
     return { headers: new HttpHeaders({ Authorization: 'Bearer ' + this.accessToken }) };
   }
 
   private async refresh(): Promise<void> {
     this.clearCoupleSummary();
+    this.clearSharedPhotos();
     const session = this.session;
     const options = this.authHeaders();
     const [dashboard, couple, loanData, categories, statement, allWallets, postings, previousLoans, previousPostings] = await Promise.all([
@@ -418,6 +1320,15 @@ export class DuoShell {
     this.statementMonth = statement.month;
     this.privacy = { ...(couple.privacy ?? { shareBalance: false, shareIncome: false, shareExpenses: false }) };
     if (couple.status !== 'PendingInvitation') this.invitation.set(null);
+    await this.refreshPhotos(session);
+    await this.refreshMembership(session);
+    await this.refreshExtras(session);
+    if (session !== this.session) return;
+    if (this.tab === 'insights') await this.refreshInsights(session);
+    if (this.tab === 'cards') await this.refreshCards(session);
+    if (this.tab === 'goals') await this.refreshGoals(session);
+    if (this.tab === 'bills') await this.refreshBills(session);
+    if (session !== this.session) return;
     this.needsRefresh.set(false);
     if (this.tab === 'couple' && couple.isLinked) {
       await this.refreshCoupleSummary(session, dashboard.month);
@@ -480,6 +1391,9 @@ export class DuoShell {
       await this.refresh();
       if (session !== this.session) return;
       this.userName.set(auth.name);
+      this.myUserId.set(auth.userId);
+      await this.discoverAdmin(session);
+      if (session !== this.session) return;
       const ttl = Date.parse(auth.expiresAt) - Date.now();
       if (!Number.isFinite(ttl) || ttl <= 0) {
         this.logout();
@@ -537,6 +1451,8 @@ export class DuoShell {
   }
 
   logout(): void {
+    this.closeAdmin();
+    this.adminAvailable.set(false);
     this.balanceHidden.set(false);
     this.session++;
     clearTimeout(this.expiryTimer);
@@ -554,7 +1470,33 @@ export class DuoShell {
     this.confirmNewPassword = '';
     this.exportPassword = '';
     this.userName.set('');
+    this.myUserId.set('');
+    this.reminderPreference.set(null);
+    this.budgetPage.set(null);this.planningAlerts.set(null);this.cashReport.set(null);this.supportTickets.set([]);
+    this.planningMonth='';this.reportMonth='';this.budgetCategory='';this.budgetLimit=null;
+    this.supportKind='support';this.supportMessage='';this.supportPassword='';this.supportRequestId='';this.supportFingerprint='';
+    this.membership.set(null);
+    this.planQuotes.set(null);
+    this.billingBusy.set(false);
+    this.billingSeatCode = '';
+    this.billingInvite.set(null);
     this.dashboard.set(null);
+    this.discardPhoto();
+    this.clearSharedPhotos();
+    this.photos.set(null);
+    this.clearBills();
+    this.clearGoals();
+    this.creditCards.set([]);
+    this.cardPurchases.set([]);
+    this.selectedCardId = '';
+    this.cardForm = { name: '', creditLimit: null, dueDay: 10 };
+    this.cardRequestId = '';
+    this.billRequestIds = {};
+    this.billWalletId = '';
+    this.resetCardPurchase();
+    this.insights.set(null);
+    this.insightsMessage.set('');
+    this.insightsMonth = '';
     this.couple.set(null);
     this.clearCoupleSummary();
     this.loans.set([]);
@@ -639,7 +1581,19 @@ export class DuoShell {
 
   selectTab(tab: typeof this.tab): void {
     if (this.loading()) return;
+    if (tab === 'admin' && !this.adminAvailable()) return;
+    if (this.tab === 'admin' && tab !== 'admin') this.closeAdmin();
     this.clearCoupleSummary();
+    this.insights.set(null);
+    this.insightsMessage.set('');
+    if (tab === 'insights') this.insightsMonth = '';
+    this.clearGoals();
+    this.clearBills();
+    this.discardPhoto();
+    if (tab !== 'couple' && tab !== 'home') this.clearSharedPhotos();
+    this.billingInvite.set(null);
+    this.billingSeatCode = '';
+    this.supportPassword='';
     this.tab = tab;
     window.scrollTo({ top: 0, behavior: 'auto' });
     this.panel = '';
@@ -653,7 +1607,7 @@ export class DuoShell {
     this.newPassword = '';
     this.confirmNewPassword = '';
     this.exportPassword = '';
-    if (tab === 'couple') void this.reload();
+    if (tab === 'couple' || tab === 'insights' || tab === 'cards' || tab === 'goals' || tab === 'bills' || tab === 'account' || tab === 'home' || tab === 'plus' || tab === 'planning' || tab === 'reports' || tab === 'support') void this.reload();
   }
 
   openPanel(panel: typeof this.panel, type = 2): void {
@@ -1094,7 +2048,7 @@ export class DuoShell {
 
   transactionSign(type: number): string {
     if ([1, 5, 7, 9, 11].includes(type)) return '+';
-    if ([2, 4, 6, 8, 10].includes(type)) return '-';
+    if ([2, 4, 6, 8, 10, 12].includes(type)) return '-';
     return '';
   }
 }

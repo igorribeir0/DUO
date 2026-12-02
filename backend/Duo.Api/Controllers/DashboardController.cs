@@ -68,15 +68,15 @@ public class DashboardController : ControllerBase
             .Sum(x => x.Amount);
 
         var expenses = totals
-            .Where(x => x.Type == TransactionType.Expense)
+            .Where(x => x.Type == TransactionType.Expense || x.Type == TransactionType.CardBillPayment)
             .Sum(x => x.Amount);
 
         var categories = await transactions
-            .Where(x => x.Type == TransactionType.Expense)
+            .Where(x => x.Type == TransactionType.Expense || x.Type == TransactionType.CardBillPayment)
             .GroupBy(x => new
             {
                 x.CategoryId,
-                Name = x.Category != null
+                Name = x.Type == TransactionType.CardBillPayment ? "Faturas de cartao" : x.Category != null
                     ? x.Category.Name
                     : "Sem categoria"
             })
