@@ -57,9 +57,9 @@ jobs:
         working-directory: backend
         run: |
           dotnet tool install --global dotnet-ef --version 10.0.13
-          if ! find Duo.Infrastructure/Persistence/Migrations -name '*_PlanningSupportV1.cs' | grep -q .; then
+          if ! find Duo.Infrastructure/Persistence/Migrations -name '*_ReminderPreferencesV1.cs' | grep -q .; then
             test "${GITHUB_EVENT_NAME}" = pull_request || test "${GITHUB_REF}" = refs/heads/release/public-pilot-v1
-            dotnet ef migrations add PlanningSupportV1 --project Duo.Infrastructure --startup-project Duo.Api
+            dotnet ef migrations add ReminderPreferencesV1 --project Duo.Infrastructure --startup-project Duo.Api
           fi
           dotnet ef migrations script --idempotent --project Duo.Infrastructure --startup-project Duo.Api --output ../duo-release-schema.sql
           dotnet ef database update 20261130202802_InitialCreate --project Duo.Infrastructure --startup-project Duo.Api
@@ -80,6 +80,12 @@ jobs:
           done
           curl --fail --silent http://127.0.0.1:5088/ready
           python3 scripts/ci-smoke.py
+      - name: Report smoke-test server diagnostics on failure
+        if: failure()
+        run: |
+          for log in /tmp/duo-ci.log /tmp/duo-ci-admin.log; do
+            if test -f "$log"; then grep -E 'Exception|fail:|crit:' "$log" | tail -30 || true; fi
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: duo-release-migration
@@ -90,7 +96,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  version-planning-migration:
+  version-reminder-migration:
     needs: verify
     if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'release/public-pilot-v1'
     runs-on: ubuntu-latest
@@ -114,8 +120,8 @@ jobs:
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
           dir=backend/Duo.Infrastructure/Persistence/Migrations
-          if git ls-files "$dir/*_PlanningSupportV1.cs" | grep -q .; then exit 0; fi
-          mapfile -t migration < <(find "validated-migration/$dir" -maxdepth 1 -name '*_PlanningSupportV1.cs')
+          if git ls-files "$dir/*_ReminderPreferencesV1.cs" | grep -q .; then exit 0; fi
+          mapfile -t migration < <(find "validated-migration/$dir" -maxdepth 1 -name '*_ReminderPreferencesV1.cs')
           test "${#migration[@]}" = 1
           file="$(basename "${migration[0]}")"
           designer="${file%.cs}.Designer.cs"
@@ -128,5 +134,5 @@ jobs:
           git diff --cached --check
           git config user.name "DUO release automation"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "release: versionar migration PlanningSupportV1 validada"
+          git commit -m "release: versionar migration ReminderPreferencesV1 validada"
           git push origin HEAD:refs/heads/release/public-pilot-v1
