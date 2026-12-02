@@ -24,3 +24,7 @@ A suíte inclui testes de catálogo e HTTP. O workflow CI roda os testes, valida
 ## Planos demonstrativos
 
 A área de planos contém quatro cartões: mensal, semestral, anual e configuração assistida (taxa única). Valores previstos: mensal R$ 47,90; semestral R$ 497,00; anual R$ 897,00; configuração assistida R$ 39,90. Todos os botões de pagamento permanecem desabilitados. Não se anunciam descontos nos planos longos. Layout responsivo com 4, 2 ou 1 coluna(s).
+
+## Proteções da aplicação
+
+CSP restritiva, bloqueio de framing, Permissions-Policy, CORP, COOP, no-referrer, HSTS na produção HTTPS, limites de tempo e lista explícita de arquivos públicos. Sem formulários, rastreadores próprios ou acesso ao banco. A hospedagem pode manter registros técnicos. O Dockerfile executa a suíte antes de produzir a imagem final; o runtime não inclui os arquivos de teste. Antes de vendas, publicar identificação legal do fornecedor, termos, política de privacidade e revisar requisitos aplicáveis. Não é auditoria independente nem garantia de anonimato.
