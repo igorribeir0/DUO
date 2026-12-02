@@ -144,3 +144,26 @@ form input:focus,form select:focus,form textarea:focus { background:#fff; }
 .plan-price small { display:block; margin-top:5px; font-size:13px; font-weight:600; letter-spacing:0; color:var(--duo-muted); }
 .plan-card .plan-saving { color:#684610; background:var(--duo-gold-soft); border:1px solid #ecd4a4; padding:12px; border-radius:13px; font-weight:600; }
 .membership-status { padding:14px 20px; border:1px solid var(--duo-line); background:var(--duo-paper); border-radius:18px; margin-bottom:16px; }
+
+.budget-line { border-top:1px solid var(--duo-line); padding:16px 0; overflow-wrap:anywhere; }
+.budget-line p { font-size:14px; color:var(--duo-muted); margin:8px 0; white-space:pre-wrap; }
+.budget-track { background:var(--duo-mint-soft); height:10px; border-radius:12px; overflow:hidden; margin:12px 0; }
+.budget-track span { display:block; height:100%; background:var(--duo-action); border-radius:12px; }
+.budget-track span.over { background:var(--duo-expense); }
+.report-summary { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; margin:15px 0; }
+.report-summary>div { background:var(--duo-mint-soft); padding:12px; border-radius:12px; overflow-wrap:anywhere; }
+.report-summary small,.report-summary strong { display:block; }
+.report-table { overflow-x:auto; }
+.report-table table { border-collapse:collapse; width:100%; font-size:12px; }
+.report-table th,.report-table td { border-bottom:1px solid var(--duo-line); padding:8px; text-align:left; overflow-wrap:anywhere; }
+@media(max-width:480px){.report-summary{grid-template-columns:1fr;}}
+@media print {
+  :host,.app { display:block; max-width:none; margin:0; padding:0; background:white; color:black; }
+  .app:has(.report-screen)>:not(.report-screen),.report-actions,.report-screen>.page-title { display:none!important; }
+  .report-paper { border:0; padding:0; box-shadow:none; }
+  .report-table { overflow:visible; }
+  .report-table table { table-layout:fixed; }
+  .report-table thead { display:table-header-group; }
+  .report-table tr { break-inside:avoid; }
+  .report-summary { grid-template-columns:repeat(3,minmax(0,1fr)); }
+}
