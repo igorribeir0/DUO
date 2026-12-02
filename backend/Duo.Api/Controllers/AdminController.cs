@@ -45,7 +45,7 @@ public sealed class AdminController(DuoDbContext db, OwnerAdmin admin, SignInMan
     private bool CourtesyEnabled => configuration.GetValue<bool>("Duo:Admin:AllowCourtesyPasses");
 
     public sealed record CourtesyRequest(Guid ConfirmUserId,
-        [Required, StringLength(250, MinimumLength = 8)] string Reason, int? Days);
+        [Required, StringLength(250, MinimumLength = 8)] string Reason, int? Days, bool Permanent);
 
     [HttpPost("users/{id:guid}/courtesy/{operation}")]
     public async Task<IActionResult> ChangeCourtesy(Guid id, string operation, CourtesyRequest request, CancellationToken ct)
@@ -54,8 +54,8 @@ public sealed class AdminController(DuoDbContext db, OwnerAdmin admin, SignInMan
         if (!CourtesyEnabled) return StatusCode(403, new { message = "Cortesias desabilitadas neste ambiente." });
         if (id == Guid.Empty || request.ConfirmUserId != id || !ValidReason(request.Reason) ||
             operation is not ("grant" or "revoke") ||
-            (operation == "grant" && request.Days is < 1 or > 3650) ||
-            (operation == "revoke" && request.Days != null))
+            (operation == "grant" && (request.Permanent ? request.Days != null : request.Days is null or < 1 or > 3650)) ||
+            (operation == "revoke" && (request.Days != null || request.Permanent)))
             return BadRequest(new { message = "Confirme a conta, operacao, motivo e validade." });
         var actor = await CurrentUser.GetActiveUserIdAsync(User, db);
         if (actor == null) return Unauthorized();
