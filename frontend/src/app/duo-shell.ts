@@ -41,6 +41,11 @@ interface AdminAccount {
   userId: string; name: string; email: string | null; emailConfirmed: boolean;
   active: boolean; createdAt: string; lockoutEnd: string | null;
 }
+interface BudgetRow { id:string; categoryId:string; name:string; limit:number; spent:number; percentage:number; remaining:number; status:string; updatedAt:string|null; }
+interface BudgetPage { month:string; categories:{id:string;name:string}[]; budgets:BudgetRow[]; }
+interface AlertsPage { today:string; horizon:string; bills:{id:string;description:string;amount:number;dueDate:string;type:number;overdue:boolean}[]; budgets:{id:string;name:string;limit:number;spent:number;status:string}[]; }
+interface CashReport { month:string; income:number; expenses:number; result:number; rows:{date:string;description:string;wallet:string;category:string;type:string;amount:number}[]; }
+interface SupportTicket { id:string; kind:string; message:string; status:string; reply:string|null; createdAt:string; updatedAt?:string|null; }
 interface MembershipStatus {
   kind: 'courtesy' | 'pilot' | 'paid' | 'required';
   courtesy: { startsAt: string; endsAt: string | null } | null;
@@ -245,7 +250,7 @@ export class DuoShell {
   newPassword = '';
   confirmNewPassword = '';
   exportPassword = '';
-  tab: 'home' | 'finance' | 'couple' | 'loans' | 'account' | 'insights' | 'cards' | 'goals' | 'bills' | 'plus' | 'admin' = 'home';
+  tab: 'home' | 'finance' | 'couple' | 'loans' | 'account' | 'insights' | 'cards' | 'goals' | 'bills' | 'plus' | 'admin' | 'planning' | 'reports' | 'support' = 'home';
   readonly adminAvailable = signal(false);
   readonly adminUnlocked = signal(false);
   readonly adminBusy = signal(false);
@@ -259,6 +264,84 @@ export class DuoShell {
   private adminToken = '';
   private adminGeneration = 0;
   private adminTimer: ReturnType<typeof setTimeout> | undefined;
+  readonly budgetPage=signal<BudgetPage|null>(null);
+  readonly planningAlerts=signal<AlertsPage|null>(null);
+  readonly cashReport=signal<CashReport|null>(null);
+  readonly supportTickets=signal<SupportTicket[]>([]);
+  readonly adminSupport=signal<SupportTicket[]>([]);
+  adminReply='';
+  adminSupportId='';
+  planningMonth='';
+  reportMonth='';
+  budgetCategory='';
+  budgetLimit:number|null=null;
+  supportKind:'support'|'privacy'|'deletion'='support';
+  supportMessage='';
+  supportPassword='';
+  private supportRequestId='';
+  private supportFingerprint='';
+  get editingBudget():BudgetRow|undefined { return this.budgetPage()?.budgets.find(x=>x.categoryId===this.budgetCategory); }
+  chooseBudget():void { this.budgetLimit=this.editingBudget?.limit??null; }
+  saveBudget():void {
+    if(!this.budgetPage() || !this.budgetCategory || this.budgetLimit===null || this.budgetLimit<=0) return this.invalid('Informe categoria e limite positivo.');
+    void this.mutate(()=>firstValueFrom(this.http.put('/api/planning/budgets',{month:this.budgetPage()!.month,categoryId:this.budgetCategory,limit:this.budgetLimit,expectedUpdatedAt:this.editingBudget?.updatedAt??null},this.authHeaders())), 'Orçamento salvo.',()=>{this.budgetCategory='';this.budgetLimit=null;});
+  }
+  removeBudget(row:BudgetRow):void {
+    if(!window.confirm('Remover apenas este limite? Seus lançamentos serão mantidos.'))return;
+    const suffix=row.updatedAt?'?expectedUpdatedAt='+encodeURIComponent(row.updatedAt):'';
+    void this.mutate(()=>firstValueFrom(this.http.delete('/api/planning/budgets/'+row.id+suffix,this.authHeaders())),'Orçamento removido.',()=>{this.budgetCategory='';this.budgetLimit=null;});
+  }
+  private async refreshExtras(session:number):Promise<void> {
+    if(this.tab==='planning'){
+      const [page,alerts]=await Promise.all([firstValueFrom(this.http.get<BudgetPage>('/api/planning/budgets?month='+encodeURIComponent(this.planningMonth),this.authHeaders())),firstValueFrom(this.http.get<AlertsPage>('/api/planning/alerts',this.authHeaders()))]);
+      if(session!==this.session)return;
+      this.budgetPage.set(page);this.planningMonth=page.month;this.planningAlerts.set(alerts);
+    }else if(this.tab==='reports'){
+      const data=await firstValueFrom(this.http.get<CashReport>('/api/reports?month='+encodeURIComponent(this.reportMonth),this.authHeaders()));
+      if(session!==this.session)return;
+      this.cashReport.set(data);this.reportMonth=data.month;
+    }else if(this.tab==='support'){
+      const data=await firstValueFrom(this.http.get<SupportTicket[]>('/api/account/support',this.authHeaders()));
+      if(session!==this.session)return;
+      this.supportTickets.set(data);
+    }
+  }
+  async downloadReport():Promise<void>{
+    if(this.loading()||!this.cashReport())return;
+    if(!window.confirm('Baixar relatório financeiro privado neste dispositivo?'))return;
+    const session=this.session;this.loading.set(true);this.error.set('');
+    try{
+      const month=this.cashReport()!.month;
+      const blob=await firstValueFrom(this.http.get('/api/reports/xlsx?month='+encodeURIComponent(month),{...this.authHeaders(),responseType:'blob'}));
+      if(session!==this.session)return;
+      const url=URL.createObjectURL(blob),a=document.createElement('a');
+      a.href=url;a.download='duo-relatorio-'+month+'.xlsx';document.body.appendChild(a);
+      try{a.click();}finally{a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+    }catch(e:unknown){if(session===this.session)this.handleFailure(e);}finally{if(session===this.session)this.loading.set(false);}
+  }
+  printReport():void{
+    if(this.tab==='reports'&&this.cashReport()&&!this.loading())window.print();
+  }
+  sendSupport():void {
+    const message=this.supportMessage.trim();
+    if(message.length<10||message.length>2000)return this.invalid('Descreva sua solicitação em 10 a 2000 caracteres.');
+    if(this.supportKind==='deletion'&&(!this.supportPassword||!window.confirm('Solicitar exclusão? A conta não será apagada agora; o pedido será analisado. Cancele cobranças no portal.')))return;
+    const fingerprint=this.supportKind+'|'+message;
+    if(!this.supportRequestId||this.supportFingerprint!==fingerprint){this.supportRequestId=crypto.randomUUID();this.supportFingerprint=fingerprint;}
+    const body={requestId:this.supportRequestId,kind:this.supportKind,message,password:this.supportKind==='deletion'?this.supportPassword:null};
+    this.supportPassword='';
+    void this.mutate(()=>this.post('account/support',body),'Solicitação registrada. Acompanhe o protocolo.',()=>{this.supportMessage='';this.supportRequestId='';this.supportFingerprint='';});
+  }
+  loadAdminSupport():void{
+    this.adminSupportId='';this.adminReply='';
+    void this.adminRead<SupportTicket[]>('support/list',{},rows=>this.adminSupport.set(rows));
+  }
+  replySupport(ticket:SupportTicket):void{
+    if(this.adminReply.trim().length<10||!window.confirm('Registrar resposta ao protocolo selecionado?'))return;
+    void this.adminRead<{message:string}>('support/'+ticket.id+'/reply',{confirmRequestId:ticket.id,reply:this.adminReply.trim(),expectedUpdatedAt:ticket.updatedAt??null},result=>{
+      this.adminSupport.set([]);this.adminSupportId='';this.adminReply='';this.notice.set(result.message);
+    });
+  }
   readonly membership = signal<MembershipStatus | null>(null);
   readonly planQuotes = signal<PlanQuotes | null>(null);
   courtesyDays = 30;
@@ -1058,6 +1141,7 @@ export class DuoShell {
     this.adminOverview.set(null);
     this.adminResults.set(null);
     this.adminDetails.set(null);
+    this.adminSupport.set([]);this.adminReply='';this.adminSupportId='';
     this.adminPassword = '';
     this.adminCode = '';
     this.adminQuery = '';
@@ -1216,6 +1300,7 @@ export class DuoShell {
     if (couple.status !== 'PendingInvitation') this.invitation.set(null);
     await this.refreshPhotos(session);
     await this.refreshMembership(session);
+    await this.refreshExtras(session);
     if (session !== this.session) return;
     if (this.tab === 'insights') await this.refreshInsights(session);
     if (this.tab === 'cards') await this.refreshCards(session);
@@ -1364,6 +1449,9 @@ export class DuoShell {
     this.exportPassword = '';
     this.userName.set('');
     this.myUserId.set('');
+    this.budgetPage.set(null);this.planningAlerts.set(null);this.cashReport.set(null);this.supportTickets.set([]);
+    this.planningMonth='';this.reportMonth='';this.budgetCategory='';this.budgetLimit=null;
+    this.supportKind='support';this.supportMessage='';this.supportPassword='';this.supportRequestId='';this.supportFingerprint='';
     this.membership.set(null);
     this.planQuotes.set(null);
     this.billingBusy.set(false);
@@ -1482,6 +1570,7 @@ export class DuoShell {
     if (tab !== 'couple' && tab !== 'home') this.clearSharedPhotos();
     this.billingInvite.set(null);
     this.billingSeatCode = '';
+    this.supportPassword='';
     this.tab = tab;
     window.scrollTo({ top: 0, behavior: 'auto' });
     this.panel = '';
@@ -1495,7 +1584,7 @@ export class DuoShell {
     this.newPassword = '';
     this.confirmNewPassword = '';
     this.exportPassword = '';
-    if (tab === 'couple' || tab === 'insights' || tab === 'cards' || tab === 'goals' || tab === 'bills' || tab === 'account' || tab === 'home' || tab === 'plus') void this.reload();
+    if (tab === 'couple' || tab === 'insights' || tab === 'cards' || tab === 'goals' || tab === 'bills' || tab === 'account' || tab === 'home' || tab === 'plus' || tab === 'planning' || tab === 'reports' || tab === 'support') void this.reload();
   }
 
   openPanel(panel: typeof this.panel, type = 2): void {
