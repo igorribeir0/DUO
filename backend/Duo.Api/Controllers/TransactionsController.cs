@@ -198,7 +198,7 @@ public class TransactionsController : ControllerBase
                 x.TransferGroupId,
                 x.UpdatedAt,
                 canEdit = (x.Type == TransactionType.Income || x.Type == TransactionType.Expense) &&
-                    x.TransferGroupId == null && x.CoupleId == null && x.LoanId == null && !x.IsShared
+                    x.TransferGroupId == null && x.CoupleId == null && x.LoanId == null && x.ScheduledBillId == null && !x.IsShared
             })
             .ToListAsync();
 
