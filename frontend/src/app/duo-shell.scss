@@ -596,3 +596,53 @@ footer { color: #526a5f; }
 
 .relationship-end { border-top: 1px solid #dfe8e2; margin-top: 28px; padding-top: 18px; }
 .relationship-end .expense { color: #a03535; background: #fff0f0; }
+
+/* Financial retrospective */
+.insight-shortcut { display:flex; width:100%; align-items:center; gap:14px; text-align:left; background:#e8f1e9; color:#173f35; padding:16px; border-radius:20px; margin:16px 0; }
+.insight-shortcut-icon { background:#173f35; color:#fff; border-radius:14px; display:grid; place-items:center; width:44px; height:44px; font-size:26px; flex:none; }
+.insight-shortcut > span:nth-child(2) { flex:1; min-width:0; }
+.insight-shortcut strong,.insight-shortcut small { display:block; }
+.insight-shortcut small { color:#517064; font-weight:500; margin-top:4px; }
+.insights-page { display:grid; gap:14px; }
+.insight-heading { align-items:flex-start; flex-wrap:wrap; }
+.insight-heading small { font-size:11px; color:#52766a; font-weight:750; letter-spacing:.12em; }
+.insight-heading h1 { margin:7px 0; font-size:clamp(24px,5vw,32px); color:#173f35; }
+.insight-heading p { margin:0; color:#62776d; }
+.insight-period { display:flex; justify-content:space-between; align-items:center; gap:8px; text-align:center; }
+.insight-period > div { display:grid; gap:4px; }
+.insight-period small { color:#62776d; }
+.insight-period button { min-width:44px; min-height:44px; font-size:22px; padding:8px; }
+.insight-hero { padding:24px; border-radius:26px; color:#fff; background:linear-gradient(135deg,#173f35,#28644f); overflow-wrap:anywhere; }
+.insight-hero h2 { font-size:clamp(28px,7vw,42px); margin:12px 0; letter-spacing:-.04em; }
+.insight-hero small { color:#c5e4d2; }
+.insight-hero p { color:#e5f2e9; line-height:1.5; }
+.insight-hero-grid { display:grid; grid-template-columns:1fr 1fr; gap:12px; border-top:1px solid #ffffff35; margin-top:20px; padding:16px 0; }
+.insight-hero-grid > div { display:grid; gap:6px; min-width:0; }
+.insight-visibility { color:#fff; border-radius:8px; background:#ffffff20; padding:8px 10px; }
+.insight-card { padding:18px; border:1px solid #e0eae3; border-radius:22px; background:white; display:grid; gap:13px; }
+.insight-card h3 { margin:0; color:#173f35; font-size:18px; }
+.insight-card p { margin:0; line-height:1.5; }
+.insight-legend { display:flex; flex-wrap:wrap; gap:16px; font-size:12px; }
+.insight-legend span { display:flex; align-items:center; gap:6px; }
+.insight-legend i { display:inline-block; width:11px; height:11px; border-radius:3px; }
+.insight-income { background:#287f65; }
+.insight-expense { background:#b97955; }
+.insight-month { padding:8px 0; border-bottom:1px solid #eef2ef; }
+.insight-month:last-child { border:0; }
+.insight-bar-line { display:grid; grid-template-columns:minmax(0,1fr) minmax(90px,auto); align-items:center; gap:8px; margin:5px 0; }
+.insight-bar-line small { text-align:right; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.insight-track { height:9px; border-radius:999px; background:#edf2ee; overflow:hidden; }
+.insight-track span { display:block; height:100%; border-radius:999px; transition:width .3s ease; }
+.insight-category { display:grid; gap:5px; }
+.insight-category .item-heading { margin:0; flex-wrap:wrap; overflow-wrap:anywhere; }
+.insight-category small { color:#64796d; }
+.insight-achievement { display:flex; align-items:center; gap:10px; padding:12px; border-radius:16px; background:#f4f6f4; color:#52655b; }
+.insight-achievement.earned { background:#e5f2e8; color:#173f35; }
+.achievement-icon { width:36px; height:36px; border-radius:12px; flex:none; display:grid; place-items:center; background:#dfe8e1; font-size:20px; }
+.earned .achievement-icon { background:#287f65; color:white; }
+.insight-achievement > div { flex:1; min-width:0; }
+.insight-achievement strong,.insight-achievement small { display:block; }
+.insight-achievement small { line-height:1.4; margin-top:4px; }
+.achievement-status { font-size:11px; font-weight:700; flex:none; }
+@media (max-width:420px) { .insight-card { padding:14px; } .insight-achievement { flex-wrap:wrap; } .achievement-status { margin-left:46px; } }
+@media (prefers-reduced-motion:reduce) { .insight-track span { transition:none; } }
