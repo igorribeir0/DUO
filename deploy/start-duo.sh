@@ -19,6 +19,13 @@ if [ "$(id -u)" = 0 ]; then
         fi
         install -d -m 0700 -o app -g app /data/photos
     fi
+    if [ "${Duo__Admin__AuditDirectory:-}" = /data/admin-audit ]; then
+        if [ ! -d /data ] || [ -L /data ] || [ -L /data/admin-audit ]; then
+            echo "Invalid persistent audit directory." >&2
+            exit 1
+        fi
+        install -d -m 0700 -o app -g app /data/admin-audit
+    fi
     exec gosu app dotnet Duo.Api.dll --urls "http://0.0.0.0:${PORT:-8080}"
 fi
 exec dotnet Duo.Api.dll --urls "http://0.0.0.0:${PORT:-8080}"
