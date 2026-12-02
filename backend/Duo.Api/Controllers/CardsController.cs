@@ -6,6 +6,7 @@ using Duo.Domain.Enums;
 using Duo.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
@@ -13,6 +14,7 @@ namespace Duo.Api.Controllers;
 
 [ApiController, Authorize, ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 [Route("api/cards")]
+[EnableRateLimiting("cards")]
 public sealed class CardsController(DuoDbContext db) : ControllerBase
 {
     public sealed record CardRequest(Guid RequestId, [Required, StringLength(100)] string Name, decimal CreditLimit, int DueDay);
