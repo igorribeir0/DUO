@@ -1,0 +1,73 @@
+name: Validacao da release DUO
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [release/public-pilot-v1]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: duo_release_test
+          POSTGRES_USER: duo_test
+          POSTGRES_PASSWORD: local_ci_only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U duo_test -d duo_release_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      ASPNETCORE_ENVIRONMENT: Development
+      ConnectionStrings__DefaultConnection: Host=localhost;Port=5432;Database=duo_release_test;Username=duo_test;Password=local_ci_only
+      Jwt__Issuer: DUO.CI
+      Jwt__Audience: DUO.CI
+      Duo__AllowRegistration: 'false'
+      Duo__EmailEnabled: 'false'
+      Duo__RequireVerifiedEmail: 'false'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Configure ephemeral signing key
+        run: echo "Jwt__Key=$(openssl rand -base64 32)" >> "$GITHUB_ENV"
+      - name: Build backend and tests
+        working-directory: backend
+        run: |
+          dotnet build Duo.Api/Duo.Api.csproj
+          dotnet test Duo.Tests/Duo.Tests.csproj
+      - name: Build Angular
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+      - name: Generate and validate migration in isolated PostgreSQL
+        working-directory: backend
+        run: |
+          dotnet tool install --global dotnet-ef --version 10.0.13
+          dotnet ef migrations add PublicReleaseV1 --project Duo.Infrastructure --startup-project Duo.Api
+          dotnet ef migrations script --idempotent --project Duo.Infrastructure --startup-project Duo.Api --output ../duo-release-schema.sql
+          dotnet ef database update --project Duo.Infrastructure --startup-project Duo.Api
+          dotnet ef migrations has-pending-model-changes --project Duo.Infrastructure --startup-project Duo.Api
+          git diff --check
+      - uses: actions/upload-artifact@v4
+        with:
+          name: duo-release-migration
+          path: |
+            backend/Duo.Infrastructure/**/Migrations/*.cs
+            backend/Duo.Infrastructure/Migrations/*.cs
+            duo-release-schema.sql
+          if-no-files-found: error
+          retention-days: 7
