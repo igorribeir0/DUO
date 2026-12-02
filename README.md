@@ -40,3 +40,7 @@ Menu responsivo com abertura por botão, fechamento via Escape e links para toda
 ## Demonstração interativa
 
 Comparador educacional de partidas encerradas fictícias, com seleção de dois exemplos, placar e tabela de estatísticas. Nenhum dado ao vivo, previsão ou recomendação de apostas. A interação precisa de validação em navegador real.
+
+## Identidade dos planos na prévia
+
+Básico (mensal), VIP (semestral), Elite (anual) e configuração assistida opcional. Preços demonstrativos anteriores preservados; destaque visual no VIP, maior economia por mês no Elite. O título público descreve as ferramentas educacionais efetivamente presentes. Não há contratação, grupos VIP ativos, depoimentos ou desempenho fictício apresentado como real.
