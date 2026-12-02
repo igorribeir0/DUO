@@ -104,6 +104,32 @@ public sealed class AdminController(DuoDbContext db, OwnerAdmin admin, SignInMan
         }
     }
 
+    public sealed record ErasureRequest(Guid ConfirmRequestId,
+        [Required,StringLength(250,MinimumLength=8)] string Reason);
+
+    [HttpPost("support/{id:guid}/erase")]
+    public async Task<IActionResult> EraseAccount(Guid id,ErasureRequest request,
+        [FromServices] AccountErasure erasure,CancellationToken ct)
+    {
+        if(!Allowed)return Unauthorized();
+        if(!configuration.GetValue<bool>("Duo:Admin:AllowAccountErasure"))return StatusCode(403);
+        if(id!=request.ConfirmRequestId || !ValidReason(request.Reason))return BadRequest();
+        var ticket=await db.SupportRequests.AsNoTracking().SingleOrDefaultAsync(x=>x.Id==id && x.Kind=="deletion" && x.Status=="open",ct);
+        var actor=await CurrentUser.GetActiveUserIdAsync(User,db);
+        if(ticket==null || actor==null || ticket.UserId==actor)return Conflict(new{message="Protocolo invalido ou conta proprietaria."});
+        if(!await admin.AuditAsync(User,"erasure_requested",ticket.UserId,request.Reason.Trim(),ct))return AuditUnavailable();
+        try
+        {
+            if(!await erasure.Erase(ticket.UserId,id,()=>Allowed,ct))
+                return Conflict(new{message="Exclusao automatica indisponivel. Revise vinculos, cobrancas, retencao e autorizacao."});
+            var audited=await admin.AuditAsync(User,"erasure_committed",ticket.UserId,"Exclusao de conta independente concluida",CancellationToken.None);
+            return Ok(new{message=audited?"Conta e dados individuais removidos.":"Conta removida; auditoria final indisponivel. Revise o registro inicial."});
+        }
+        catch(Exception ex) when(BillingAccess.Conflict(ex) || ex is DbUpdateException ||
+            ex is PostgresException pg && pg.SqlState=="23503" || ex is IOException || ex is UnauthorizedAccessException)
+        { return Conflict(new{message="Exclusao interrompida. Revise dependencias e armazenamento."}); }
+    }
+
     public sealed record SupportReviewRequest(Guid ConfirmRequestId,
         [Required,StringLength(250,MinimumLength=8)] string Reason,
         [Required,StringLength(2000,MinimumLength=10)] string Reply,
