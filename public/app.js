@@ -26,9 +26,3 @@ menuToggle.addEventListener("click",()=>setMenu(menuToggle.getAttribute("aria-ex
 nav.querySelectorAll("a").forEach(link=>link.addEventListener("click",()=>setMenu(false)));
 document.addEventListener("keydown",event=>{if(event.key==="Escape"&&menuToggle.getAttribute("aria-expanded")==="true"){setMenu(false);menuToggle.focus();}});
 narrow.addEventListener("change",syncMenu);syncMenu();
-
-// Educational match viewer: static fictional data, no forecasts.
-const examples={a:{home:"Equipe A",away:"Equipe B",score:"2 × 1",rows:[["Posse de bola","58%","42%"],["Finalizações","12","8"],["Finalizações no alvo","5","3"],["Escanteios","6","4"],["Faltas","11","14"]]},b:{home:"Equipe C",away:"Equipe D",score:"0 × 0",rows:[["Posse de bola","47%","53%"],["Finalizações","9","10"],["Finalizações no alvo","3","2"],["Escanteios","4","5"],["Faltas","13","9"]]}};
-const demoMatch=document.querySelector("#demo-match");
-function renderDemo(){const d=examples[demoMatch.value]||examples.a;document.querySelector("#demo-score").replaceChildren(el("span","demo-team",d.home),el("strong","demo-result",d.score),el("span","demo-team",d.away));document.querySelector("#demo-home").textContent=d.home;document.querySelector("#demo-away").textContent=d.away;document.querySelector("#demo-stats").replaceChildren(...d.rows.map(([name,a,b])=>{const tr=el("tr"),th=el("th","",name);th.scope="row";tr.append(el("td","",a),th,el("td","",b));return tr;}));}
-demoMatch.addEventListener("change",renderDemo);renderDemo();

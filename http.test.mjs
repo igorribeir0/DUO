@@ -26,6 +26,7 @@ test('Portuguese brand and plan equivalents',async()=>{const html=await(await fe
 
 test('accessible mobile menu and search reset markup',async()=>{const html=await(await fetch(base)).text();assert.match(html,/id="main-nav"/);assert.match(html,/id="menu-toggle"[^>]*aria-expanded="false"[^>]*aria-controls="main-nav"/);assert.match(html,/id="reset-filter"/);assert.match(html,/id="results-count" role="status"/);});
 
-test('educational sports demonstration is present and clearly fictional',async()=>{const html=await(await fetch(base)).text();assert.match(html,/id="demonstracao"/);assert.match(html,/id="demo-match"/);assert.match(html,/DADOS FICTÍCIOS/);assert.match(html,/Não contém previsões/);});
 
 test('direct hero links to illustrative plans and plan names preserve periods',async()=>{const html=await(await fetch(base)).text();assert.match(html,/href="#planos">CONHECER OS PLANOS/);assert.match(html,/ASSINATURA MENSAL<\/span><h3>Básico<\/h3>/);assert.match(html,/ASSINATURA SEMESTRAL<\/span><h3>VIP<\/h3>/);assert.match(html,/ASSINATURA ANUAL<\/span><h3>Elite<\/h3>/);assert.match(html,/class="plan semiannual featured"/);});
+
+test('no interactive demo or demo navigation remains',async()=>{const html=await(await fetch(base)).text();assert.ok(!html.includes('id="demonstracao"'));assert.ok(!html.includes('href="#demonstracao"'));assert.ok(!html.includes('Ver demonstração'));assert.ok(!html.includes('id="demo-match"'));});
