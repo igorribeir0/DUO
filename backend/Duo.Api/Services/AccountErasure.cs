@@ -18,6 +18,7 @@ public sealed class AccountErasure(DuoDbContext db, PrivatePhotos photos)
             await db.LoanEvents.AnyAsync(x=>x.CreatedByUserId==id,ct) ||
             await db.FinancialGoals.AnyAsync(x=>x.PartnerUserId==id || (x.OwnerUserId==id && (x.PartnerUserId!=null || x.CoupleId!=null)),ct) ||
             await db.GoalContributions.AnyAsync(x=>x.UserId==id && db.FinancialGoals.Any(g=>g.Id==x.GoalId && g.OwnerUserId!=id),ct) ||
+            await db.GoalContributions.AnyAsync(x=>x.UserId!=id && db.FinancialGoals.Any(g=>g.Id==x.GoalId && g.OwnerUserId==id),ct) ||
             await db.PaidMemberships.AnyAsync(x=>x.OwnerUserId==id || x.PartnerUserId==id,ct) ||
             await db.CourtesyPasses.AnyAsync(x=>x.GrantedByUserId==id || x.RevokedByUserId==id,ct) ||
             await db.SupportRequests.AnyAsync(x=>x.ReviewedByUserId==id,ct) ||
@@ -27,7 +28,7 @@ public sealed class AccountErasure(DuoDbContext db, PrivatePhotos photos)
     public async Task<bool> Erase(Guid id,Guid requestId,Func<bool> stillAuthorized,CancellationToken ct)
     {
         await using var tx=await db.Database.BeginTransactionAsync(IsolationLevel.Serializable,ct);
-        if(!stillAuthorized() || !await db.SupportRequests.AnyAsync(x=>x.Id==requestId && x.UserId==id && x.Kind=="deletion" && x.Status=="open",ct) ||
+        if(!photos.Enabled || !stillAuthorized() || !await db.SupportRequests.AnyAsync(x=>x.Id==requestId && x.UserId==id && x.Kind=="deletion" && x.Status=="open",ct) ||
             await HasDependencies(id,ct))return false;
         // Explicit deletion order. Restrict FKs fail closed on unexpected cross-account references.
         var cards=db.CreditCards.Where(x=>x.UserId==id);
