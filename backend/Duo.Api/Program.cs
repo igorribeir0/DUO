@@ -120,6 +120,7 @@ builder.Services.AddSingleton<PrivatePhotos>();
 builder.Services.AddHttpClient<StripeBilling>(client => client.Timeout = TimeSpan.FromSeconds(12))
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 builder.Services.AddScoped<BillingAccess>();
+builder.Services.AddScoped<AccountErasure>();
 builder.Services.AddSingleton<OwnerAdmin>();
 builder.Services.AddHttpClient("AdminAccess", client => client.Timeout = TimeSpan.FromSeconds(5))
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
