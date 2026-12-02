@@ -44,7 +44,7 @@ public sealed class MembershipController(DuoDbContext db, StripeBilling stripe, 
         var now = DateTimeOffset.UtcNow;
         var row = await access.ForUser(id.Value).AsNoTracking().SingleOrDefaultAsync(ct);
         var syncFailed = false;
-        if (CheckoutAvailable && row != null && row.LiveMode == stripe.Live && row.CheckedAt < now.AddMinutes(-1) &&
+        if (CheckoutAvailable && row != null && row.LiveMode == stripe.Live && (row.CheckedAt == null || row.CheckedAt < now.AddMinutes(-1)) &&
             (row.CheckoutSessionId != null || row.StripeSubscriptionId != null))
         {
             try { await access.Reconcile(row.Id, null, null, ct); }
