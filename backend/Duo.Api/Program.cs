@@ -121,6 +121,9 @@ builder.Services.AddHttpClient<StripeBilling>(client => client.Timeout = TimeSpa
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 builder.Services.AddScoped<BillingAccess>();
 builder.Services.AddScoped<AccountErasure>();
+builder.Services.AddHttpClient("BillReminders", client => client.Timeout=TimeSpan.FromSeconds(10))
+    .ConfigurePrimaryHttpMessageHandler(()=>new HttpClientHandler{AllowAutoRedirect=false});
+builder.Services.AddHostedService<BillReminderWorker>();
 builder.Services.AddSingleton<OwnerAdmin>();
 builder.Services.AddHttpClient("AdminAccess", client => client.Timeout = TimeSpan.FromSeconds(5))
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
