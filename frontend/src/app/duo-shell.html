@@ -113,6 +113,8 @@
             <button type="button" class="tool-tile" [disabled]="loading()" (click)="selectTab('bills')"><span class="tool-symbol amber" aria-hidden="true">▦</span><strong>Contas</strong><small>Seus vencimentos</small></button>
             <button type="button" class="tool-tile" [disabled]="loading()" (click)="selectTab('cards')"><span class="tool-symbol blue" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 10h18m-5 5h2"/></svg></span><strong>Cartões</strong><small>Compras e faturas</small></button>
             <button type="button" class="tool-tile" [disabled]="loading()" (click)="selectTab('couple')"><span class="tool-symbol rose" aria-hidden="true">♡</span><strong>A dois</strong><small>Planos em comum</small></button>
+            <button type="button" class="tool-tile" [disabled]="loading()" (click)="selectTab('planning')"><span class="tool-symbol mint" aria-hidden="true">◎</span><strong>Planejamento</strong><small>Orçamentos e alertas</small></button>
+            <button type="button" class="tool-tile" [disabled]="loading()" (click)="selectTab('reports')"><span class="tool-symbol blue" aria-hidden="true">▤</span><strong>Relatórios</strong><small>Seu mês em PDF e Excel</small></button>
           </div>
         </div>
       </section>
@@ -1122,6 +1124,85 @@
       </section>
     }
 
+    @if (tab === 'planning') {
+      <section class="section"><h1 class="page-title">Planeje seu mês</h1>
+        <article class="editor">
+          <h3>Central de alertas</h3>
+          <p class="hint">Alertas dentro do DUO, atualizados ao abrir ou atualizar esta tela. Não são notificações push ou e-mails.</p>
+          @if (planningAlerts(); as alerts) {
+            <p>Contas em aberto até {{ alerts.horizon | date:'dd/MM/yyyy':'UTC' }} (até 50 registros).</p>
+            @for (bill of alerts.bills; track bill.id) {
+              <div class="item"><div class="item-content"><strong>{{ bill.description }}</strong><small>{{ bill.overdue ? 'Vencida' : 'Próxima' }} · {{ bill.dueDate | date:'dd/MM/yyyy':'UTC' }} · {{ bill.type === 2 ? 'A pagar' : 'A receber' }}</small></div><strong>{{ balanceHidden() ? '••••' : (bill.amount | currency:'BRL') }}</strong></div>
+            } @empty { <p class="empty">Nenhuma conta pendente neste período.</p> }
+            @for (budget of alerts.budgets; track budget.id) {
+              <p class="hint">{{ budget.name }}: {{ budget.status === 'limit' ? 'limite atingido' : 'perto do limite' }}.</p>
+            }
+            <button type="button" class="secondary" [disabled]="loading()" (click)="selectTab('bills')">Ver calendário de contas</button>
+          }
+        </article>
+        <article class="editor"><h3>Limites por categoria</h3>
+          <p class="hint">Considere despesas confirmadas por categoria no regime de caixa. Compras e pagamentos de cartão sem categoria não entram neste orçamento.</p>
+          <label for="planningMonth">Mês</label><input id="planningMonth" type="month" [(ngModel)]="planningMonth" [disabled]="loading()" (change)="budgetCategory='';budgetLimit=null;reload()">
+          @if (budgetPage(); as page) {
+            <form (ngSubmit)="saveBudget()">
+              <label for="budgetCategory">Categoria de despesa</label><select id="budgetCategory" name="budgetCategory" [(ngModel)]="budgetCategory" (change)="chooseBudget()" required>
+                <option value="">Selecione</option>@for (category of page.categories; track category.id) { <option [value]="category.id">{{ category.name }}</option> }
+              </select>
+              <label for="budgetLimit">Limite mensal (R$)</label><input type="number" id="budgetLimit" name="budgetLimit" [(ngModel)]="budgetLimit" min="0.01" max="999999999.99" step="0.01" required>
+              <button class="primary" type="submit" [disabled]="loading() || needsRefresh() || !budgetCategory || page.month !== planningMonth">Salvar limite</button>
+            </form>
+            @for (budget of page.budgets; track budget.id) {
+              <div class="budget-line"><strong>{{ budget.name }}</strong>
+                <p>{{ balanceHidden() ? '••••' : (budget.spent | currency:'BRL') }} de {{ balanceHidden() ? '••••' : (budget.limit | currency:'BRL') }} · {{ budget.status === 'limit' ? 'Limite atingido' : budget.status === 'warning' ? 'Atenção' : 'Dentro do limite' }}</p>
+                @if (!balanceHidden()) { <div class="budget-track"><span [class.over]="budget.status === 'limit'" [style.width.%]="chartWidth(budget.percentage)"></span></div> }
+                <button class="secondary" [disabled]="loading() || needsRefresh()" (click)="removeBudget(budget)">Remover limite</button>
+              </div>
+            } @empty { <p class="empty">Defina seu primeiro limite mensal.</p> }
+          }
+        </article>
+      </section>
+    }
+    @if (tab === 'reports') {
+      <section class="section report-screen"><h1 class="page-title">Relatório financeiro</h1>
+        <div class="editor report-actions"><p>Resumo de receitas e despesas confirmadas, incluindo faturas pagas. Transferências, empréstimos e ajustes de saldo ficam fora deste relatório.</p>
+          <label for="reportMonth">Mês</label><input id="reportMonth" type="month" [(ngModel)]="reportMonth" [disabled]="loading()" (change)="reload()">
+          <button type="button" class="secondary" [disabled]="loading() || !cashReport() || reportMonth !== cashReport()?.month" (click)="downloadReport()">Baixar Excel (.xlsx)</button>
+          <button type="button" class="secondary" [disabled]="loading() || !cashReport() || reportMonth !== cashReport()?.month || balanceHidden()" (click)="printReport()">Imprimir / salvar como PDF</button>
+          <p class="hint">Na impressão, escolha “Salvar como PDF” no navegador. Desative a ocultação do saldo para imprimir.</p>
+        </div>
+        @if (cashReport(); as report) {
+          <article class="editor report-paper"><h2>DUO · {{ report.month }}</h2><p>Relatório de caixa individual</p>
+            <div class="report-summary"><div><small>Receitas</small><strong>{{ balanceHidden() ? '••••' : (report.income | currency:'BRL') }}</strong></div><div><small>Despesas</small><strong>{{ balanceHidden() ? '••••' : (report.expenses | currency:'BRL') }}</strong></div><div><small>Resultado</small><strong>{{ balanceHidden() ? '••••' : (report.result | currency:'BRL') }}</strong></div></div>
+            <div class="report-table"><table><thead><tr><th>Data</th><th>Descrição</th><th>Carteira</th><th>Categoria</th><th>Tipo</th><th>Valor</th></tr></thead><tbody>
+              @for (row of report.rows; track $index) { <tr><td>{{ row.date }}</td><td>{{ row.description }}</td><td>{{ row.wallet }}</td><td>{{ row.category }}</td><td>{{ row.type }}</td><td>{{ balanceHidden() ? '••••' : (row.amount | currency:'BRL') }}</td></tr> }
+            </tbody></table></div>
+            @if (!report.rows.length) { <p class="empty">Nenhum lançamento confirmado no período.</p> }
+          </article>
+        }
+      </section>
+    }
+    @if (tab === 'support') {
+      <section class="section"><h1 class="page-title">Central de atendimento</h1>
+        <article class="editor"><h3>Como podemos ajudar?</h3>
+          <form (ngSubmit)="sendSupport()">
+            <label for="supportKind">Tipo de solicitação</label><select id="supportKind" name="supportKind" [(ngModel)]="supportKind" (change)="supportPassword=''"><option value="support">Suporte</option><option value="privacy">Privacidade e dados pessoais</option><option value="deletion">Solicitar exclusão de conta</option></select>
+            <label for="supportMessage">Descrição</label><textarea id="supportMessage" name="supportMessage" [(ngModel)]="supportMessage" minlength="10" maxlength="2000" rows="5" required></textarea>
+            <p class="hint">Não envie senhas, códigos, dados de cartão ou documentos por este campo.</p>
+            @if (supportKind === 'deletion') {
+              <p class="hint">A exclusão será analisada pelo atendimento. Este pedido não apaga os dados imediatamente nem cancela sua assinatura. Gerencie a cobrança no portal e exporte seus dados antes de solicitar.</p>
+              <label for="supportPassword">Confirme sua senha</label><input id="supportPassword" name="supportPassword" type="password" [(ngModel)]="supportPassword" autocomplete="current-password" maxlength="128" required>
+            }
+            <button type="submit" class="primary" [disabled]="loading() || needsRefresh() || supportMessage.trim().length < 10">Registrar solicitação</button>
+          </form>
+        </article>
+        <article class="editor"><h3>Meus protocolos</h3>
+          @for (ticket of supportTickets(); track ticket.id) {
+            <div class="budget-line"><strong>{{ ticket.kind === 'deletion' ? 'Exclusão' : ticket.kind === 'privacy' ? 'Privacidade' : 'Suporte' }} · {{ ticket.status === 'open' ? 'Em análise' : 'Respondido' }}</strong><p class="hint">{{ ticket.id }} · {{ ticket.createdAt | date:'short' }}</p><p>{{ ticket.message }}</p>@if(ticket.reply){<p><strong>Resposta:</strong> {{ ticket.reply }}</p>}</div>
+          } @empty { <p class="empty">Nenhum protocolo registrado.</p> }
+        </article>
+      </section>
+    }
+
     @if (tab === 'plus') {
       <section class="plans-page">
         <button type="button" class="text-action" [disabled]="loading()" (click)="selectTab('home')">← Voltar ao início</button>
@@ -1236,6 +1317,16 @@
             }
           </div>
           <div class="admin-panel">
+            <h2>Solicitações de atendimento</h2>
+            <button class="secondary" [disabled]="adminBusy() || adminReason.trim().length < 8" (click)="loadAdminSupport()">Consultar protocolos abertos</button>
+            @for(ticket of adminSupport(); track ticket.id){
+              <div class="budget-line"><strong>{{ ticket.kind }} · {{ ticket.id }}</strong><p>{{ ticket.message }}</p><p class="hint">{{ ticket.createdAt | date:'short' }}</p>
+                @if(adminSupportId === ticket.id){
+                  <label [for]="'reply-'+ticket.id">Resposta</label><textarea [id]="'reply-'+ticket.id" [(ngModel)]="adminReply" maxlength="2000" rows="3"></textarea>
+                  <button class="primary" [disabled]="adminBusy() || adminReply.trim().length < 10" (click)="replySupport(ticket)">Registrar resposta</button>
+                } @else { <button class="secondary" [disabled]="adminBusy()" (click)="adminSupportId=ticket.id;adminReply=''">Responder</button> }
+              </div>
+            }
             <h2>Pesquisar usuários</h2>
             <form (ngSubmit)="searchAdminUsers()">
               <label for="adminQuery">Nome ou e-mail</label>
@@ -1363,6 +1454,8 @@
             <p class="hint">Ao alterar sua senha, as sessões anteriores deixam de ser válidas. Use ao menos 12 caracteres, maiúsculas, minúsculas, número e símbolo.</p>
             <button class="primary" [disabled]="loading() || passwordForm.invalid">Alterar senha</button>
           </form>
+          <h3>Precisa de ajuda?</h3>
+          <button class="secondary" [disabled]="loading()" (click)="selectTab('support')">Suporte e solicitações de privacidade</button>
           <h3>Meus dados e privacidade</h3>
           <p>Baixe uma cópia dos dados da sua conta, carteiras, categorias utilizadas, movimentações e empréstimos aos quais você tem acesso.</p>
           <p class="hint">Seu arquivo inclui registros arquivados e lançamentos estornados. Dados financeiros individuais do parceiro, senhas, códigos de convite e tokens de acesso não são incluídos. Os empréstimos compartilhados permanecem associados aos participantes originais.</p>
