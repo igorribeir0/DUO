@@ -1,6 +1,7 @@
 ﻿using System.Data;
 using Duo.Api.Contracts.Couples;
 using Duo.Api.Helpers;
+using Duo.Api.Services;
 using Duo.Domain.Entities;
 using Duo.Domain.Enums;
 using Duo.Infrastructure.Persistence;
@@ -409,12 +410,13 @@ public class CouplesController : ControllerBase
     }
 
     [HttpPost("{coupleId:guid}/end")]
-    public async Task<IActionResult> End(Guid coupleId)
+    public async Task<IActionResult> End(Guid coupleId, [FromServices] PrivatePhotos photos,
+        [FromServices] ILogger<CouplesController> logger)
     {
         var userId = await CurrentUser.GetActiveUserIdAsync(User, _context);
         if (userId == null) return Unauthorized();
 
-        return await ExecuteAtomicAsync(async () =>
+        var result = await ExecuteAtomicAsync(async () =>
         {
             var couple = await _context.Couples.Include(c => c.Members)
                 .SingleOrDefaultAsync(c => c.Id == coupleId && c.LinkedAt != null &&
@@ -448,6 +450,13 @@ public class CouplesController : ControllerBase
 
             return Ok(new { message = "Vinculo encerrado. Historico e dividas preservados.", endedAt = now });
         });
+        if (result is OkObjectResult)
+        {
+            try { await photos.RemoveAsync(true, coupleId); }
+            catch (IOException) { logger.LogWarning("Could not remove ended relationship cover."); }
+            catch (UnauthorizedAccessException) { logger.LogWarning("Could not remove ended relationship cover."); }
+        }
+        return result;
     }
 
     private async Task<IActionResult> ExecuteAtomicAsync(
