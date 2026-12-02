@@ -1,4 +1,4 @@
-name: Validate Pulso Labs
+name: Validate Pulso Digital
 on:
   push:
     branches: ['site/loja-digital']
@@ -27,5 +27,5 @@ jobs:
             sleep 1
           done
           curl -fsS http://127.0.0.1:8080/ready
-          curl -fsS http://127.0.0.1:8080/ | grep -q 'PULSO LABS'
+          curl -fsS http://127.0.0.1:8080/ | grep -q 'PULSO DIGITAL'
           curl -fsS http://127.0.0.1:8080/catalog.mjs > /dev/null

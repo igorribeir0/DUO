@@ -4,3 +4,5 @@ test('filter by category',()=>assert.deepEqual(filterProducts('Dados').map(p=>p.
 test('search ignores accents and case',()=>assert.ok(filterProducts('Todas','ESTATISTICAS').some(p=>p.id==='sport')));
 test('combined filters',()=>assert.equal(filterProducts('Simulação','mercados').length,0));
 test('blank and unknown queries',()=>{assert.equal(filterProducts('Todas','  ').length,3);assert.equal(filterProducts('Todas','xyz123').length,0);});
+
+test('product display names are Portuguese',()=>{assert.deepEqual(products.map(p=>p.name),['Análise de Dados','Estatísticas Esportivas','Laboratório de Probabilidades']);});

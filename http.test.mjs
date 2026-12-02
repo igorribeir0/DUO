@@ -8,7 +8,7 @@ before(async()=>{
  await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(new Error('server startup timeout')),5000);let buffer='';child.once('error',e=>{clearTimeout(timer);reject(e)});child.once('exit',code=>{clearTimeout(timer);reject(new Error('server exited '+code))});child.stdout.on('data',chunk=>{buffer+=chunk;const m=buffer.match(/Listening on (\d+)/);if(m){base='http://127.0.0.1:'+m[1];clearTimeout(timer);resolve()}})});
 });
 after(async()=>{if(child&&child.exitCode===null){const done=once(child,'exit');child.kill();await done;}});
-test('home and security headers',async()=>{const res=await fetch(base);assert.equal(res.status,200);assert.match(await res.text(),/PULSO LABS/);assert.equal(res.headers.get('cache-control'),'no-store');assert.match(res.headers.get('content-security-policy'),/frame-ancestors 'none'/);});
+test('home and security headers',async()=>{const res=await fetch(base);assert.equal(res.status,200);assert.match(await res.text(),/PULSO DIGITAL/);assert.equal(res.headers.get('cache-control'),'no-store');assert.match(res.headers.get('content-security-policy'),/frame-ancestors 'none'/);});
 test('static assets use correct types',async()=>{for(const [path,type] of [['/style.css','text/css'],['/app.js','text/javascript'],['/catalog.mjs','text/javascript'],['/mark.svg','image/svg+xml'],['/duo-sw.js','text/javascript']]){const res=await fetch(base+path);assert.equal(res.status,200);assert.ok(res.headers.get('content-type').startsWith(type));}});
 test('health and readiness',async()=>{for(const path of ['/health','/ready']){const res=await fetch(base+path);assert.equal(res.status,200);assert.equal(await res.text(),'ok');}});
 test('old API is not exposed',async()=>{assert.equal((await fetch(base+'/api/auth/me')).status,404);assert.equal((await fetch(base+'/api/auth/login',{method:'POST'})).status,405);});
@@ -17,7 +17,9 @@ test('preview is not intended for indexing',async()=>{assert.match(await(await f
 
 test('pricing preview has four plans and no enabled purchase',async()=>{const html=await(await fetch(base)).text();assert.match(html,/id="planos"/);for(const label of ['ASSINATURA MENSAL','ASSINATURA SEMESTRAL','ASSINATURA ANUAL','taxa única'])assert.ok(html.includes(label));assert.equal((html.match(/class="plan-cta" disabled/g)||[]).length,4);});
 
-test('pricing displays agreed preview values',async()=>{const html=await(await fetch(base)).text();for(const amount of ['47,90','497,00','897,00','39,90'])assert.ok(html.includes('R$ '+amount));assert.ok(!html.includes('RECOMENDADO'));});
+test('pricing displays agreed preview values',async()=>{const html=await(await fetch(base)).text();for(const amount of ['47,90','239,90','399,90','39,90'])assert.ok(html.includes('R$ '+amount));assert.ok(!html.includes('RECOMENDADO'));});
 
 test('security headers deny framing and unnecessary permissions',async()=>{const res=await fetch(base);assert.equal(res.headers.get('x-frame-options'),'DENY');assert.equal(res.headers.get('referrer-policy'),'no-referrer');assert.equal(res.headers.get('cross-origin-resource-policy'),'same-origin');assert.match(res.headers.get('permissions-policy'),/camera=\(\)/);assert.match(res.headers.get('content-security-policy'),/object-src 'none'/);assert.match(res.headers.get('content-security-policy'),/default-src 'none'/);});
 test('configuration and repository files are not served',async()=>{for(const path of ['/.env','/.git/config','/server.mjs','/README.md','/Dockerfile','/catalog.test.mjs'])assert.equal((await fetch(base+path)).status,404);});
+
+test('Portuguese brand and plan equivalents',async()=>{const html=await(await fetch(base)).text();assert.match(html,/PULSO DIGITAL/);assert.ok(!html.includes('Pulso Labs'));assert.ok(!html.includes('PULSO LABS'));assert.ok(html.includes('R$ 39,98 por mês'));assert.ok(html.includes('R$ 33,33 por mês'));});

@@ -1,4 +1,4 @@
-# PULSO LABS — protótipo de loja digital
+# PULSO DIGITAL — protótipo de loja digital
 
 Nome provisório, ainda sem validação de marca. Landing page responsiva com identidade visual própria, filtro de categorias, busca e detalhes de ferramentas educacionais. Não coleta dados, não realiza vendas e não oferece sinais de apostas ou recomendações financeiras.
 
@@ -15,7 +15,7 @@ Abra http://localhost:8080. Rotas de saúde: /health e /ready.
 
 ## Produção
 
-Antes de publicar: confirmar nome comercial, produtos, regras legais aplicáveis, termos, privacidade, reembolso e aprovação do checkout. Não conectar ao banco DUO. Preservar o serviço e domínios do Railway, remover comando de pré-deploy .NET, isolar variáveis e volumes e manter os dados existentes intactos. Não apagar dados sem backup validado. A loja não possui checkout nem entregas reais nesta versão.
+Antes de publicar: confirmar nome comercial, produtos, regras legais aplicáveis, termos, privacidade, reembolso e aprovação do checkout. Não conectar ao banco DUO. Manter o serviço independente e o endereço provisório Railway. O novo domínio próprio será configurado quando o titular informar o endereço escolhido; não reutilizar automaticamente o domínio do DUO. Manter dados e infraestrutura anteriores intactos. Não apagar dados sem backup validado. A loja não possui checkout nem entregas reais nesta versão.
 
 ## Validação e transição
 
@@ -23,7 +23,7 @@ A suíte inclui testes de catálogo e HTTP. O workflow CI roda os testes, valida
 
 ## Planos demonstrativos
 
-A área de planos contém quatro cartões: mensal, semestral, anual e configuração assistida (taxa única). Valores previstos: mensal R$ 47,90; semestral R$ 497,00; anual R$ 897,00; configuração assistida R$ 39,90. Todos os botões de pagamento permanecem desabilitados. Não se anunciam descontos nos planos longos. Layout responsivo com 4, 2 ou 1 coluna(s).
+A área de planos contém quatro cartões: mensal, semestral, anual e configuração assistida (taxa única). Valores previstos: mensal R$ 47,90; semestral R$ 239,90; anual R$ 399,90; configuração assistida R$ 39,90. Todos os botões de pagamento permanecem desabilitados. Os planos semestral e anual equivalem a R$ 39,98 e R$ 33,33 por mês, respectivamente, considerando o preço total do período. Layout responsivo com 4, 2 ou 1 coluna(s).
 
 ## Proteções da aplicação
 
