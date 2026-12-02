@@ -42,3 +42,7 @@ Menu responsivo com abertura por botão, fechamento via Escape e links para toda
 Básico (mensal), VIP (semestral), Elite (anual) e configuração assistida opcional. Preços demonstrativos anteriores preservados; destaque visual no VIP, maior economia por mês no Elite. O título público descreve as ferramentas educacionais efetivamente presentes. Não há contratação, grupos VIP ativos, depoimentos ou desempenho fictício apresentado como real.
 
 A demonstração de partidas fictícias foi retirada a pedido do titular. A página mantém apenas o catálogo, planos e informações de disponibilidade, sem teste gratuito ou contratação ativa.
+
+## FAQ e comunicação
+
+FAQ reduzido a três perguntas. Notificações pelo WhatsApp são uma proposta ainda não implementada, condicionada à autorização de recebimento e à validação do serviço. Nenhum número, bot, envio automatizado ou cobrança foi configurado nesta etapa. As informações de privacidade permanecem em seção separada.
