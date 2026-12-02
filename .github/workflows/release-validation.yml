@@ -63,7 +63,8 @@ jobs:
           dotnet ef migrations script --idempotent --project Duo.Infrastructure --startup-project Duo.Api --output ../duo-release-schema.sql
           dotnet ef database update 20261130202802_InitialCreate --project Duo.Infrastructure --startup-project Duo.Api
           PGPASSWORD=local_ci_only psql -h localhost -U duo_test -d duo_release_test -v ON_ERROR_STOP=1 -c "INSERT INTO \"Users\" (\"Id\",\"Name\",\"IsActive\",\"CreatedAt\") VALUES ('c4da1bd2-43b1-4320-8cb5-3d724f463811','CI existing account',true,now());"
-          dotnet ef database update --project Duo.Infrastructure --startup-project Duo.Api
+          dotnet run --project Duo.Api --no-build --no-launch-profile -- --duo-migrate
+          dotnet run --project Duo.Api --no-build --no-launch-profile -- --duo-migrate
           test "$(PGPASSWORD=local_ci_only psql -h localhost -U duo_test -d duo_release_test -At -c "SELECT count(*) FROM \"Users\" WHERE \"Id\"='c4da1bd2-43b1-4320-8cb5-3d724f463811' AND \"Name\"='CI existing account'")" = 1
           dotnet ef migrations has-pending-model-changes --project Duo.Infrastructure --startup-project Duo.Api
           git diff --check
