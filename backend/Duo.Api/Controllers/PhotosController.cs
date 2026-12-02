@@ -53,7 +53,13 @@ public sealed class PhotosController(DuoDbContext db, PrivatePhotos photos) : Co
     {
         var user = await CurrentUser.GetActiveUserIdAsync(User, db);
         if (user == null) return Unauthorized();
-        return await Save(false, user.Value, photo, ct);
+        var result = await Save(false, user.Value, photo, ct);
+        if (result is OkObjectResult && !await db.DomainUsers.AnyAsync(x=>x.Id==user.Value && x.IsActive,ct))
+        {
+            await photos.RemoveAsync(false,user.Value,ct);
+            return Unauthorized();
+        }
+        return result;
     }
 
     [HttpDelete("profile")]
