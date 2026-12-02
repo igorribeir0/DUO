@@ -104,6 +104,47 @@ public sealed class AdminController(DuoDbContext db, OwnerAdmin admin, SignInMan
         }
     }
 
+    public sealed record SupportReviewRequest(Guid ConfirmRequestId,
+        [Required,StringLength(250,MinimumLength=8)] string Reason,
+        [Required,StringLength(2000,MinimumLength=10)] string Reply,
+        DateTime? ExpectedUpdatedAt);
+
+    [HttpPost("support/list")]
+    public async Task<IActionResult> SupportQueue(ReasonRequest request,CancellationToken ct)
+    {
+        if(!Allowed)return Unauthorized();
+        if(!ValidReason(request.Reason))return BadRequest();
+        if(!await admin.AuditAsync(User,"support_queue",null,request.Reason.Trim(),ct))return AuditUnavailable();
+        var rows=await db.SupportRequests.AsNoTracking().Where(x=>x.Status=="open")
+            .OrderBy(x=>x.CreatedAt).ThenBy(x=>x.Id).Take(100)
+            .Select(x=>new{x.Id,x.UserId,x.Kind,x.Message,x.Status,x.CreatedAt,x.UpdatedAt}).ToListAsync(ct);
+        if(!Allowed)return Unauthorized();
+        return Ok(rows);
+    }
+
+    [HttpPost("support/{id:guid}/reply")]
+    public async Task<IActionResult> ReplySupport(Guid id,SupportReviewRequest request,CancellationToken ct)
+    {
+        if(!Allowed)return Unauthorized();
+        if(request.ConfirmRequestId!=id || !ValidReason(request.Reason) || string.IsNullOrWhiteSpace(request.Reply) ||
+            request.Reply.Trim().Length<10)return BadRequest();
+        var actor=await CurrentUser.GetActiveUserIdAsync(User,db);
+        if(actor==null)return Unauthorized();
+        var row=await db.SupportRequests.SingleOrDefaultAsync(x=>x.Id==id && x.Status=="open",ct);
+        if(row==null)return NotFound();
+        if(row.UpdatedAt!=request.ExpectedUpdatedAt)return Conflict();
+        // Data erasure requires a separate verified retention and shared-history workflow.
+        // Never close a deletion request merely by writing a reply.
+        if(!await admin.AuditAsync(User,"support_reply_requested",row.UserId,request.Reason.Trim(),ct))return AuditUnavailable();
+        if(!Allowed)return Unauthorized();
+        row.Reply=request.Reply.Trim(); row.ReviewedAt=DateTimeOffset.UtcNow; row.ReviewedByUserId=actor.Value;
+        if(row.Kind!="deletion")row.Status="answered";
+        row.SetUpdated();
+        try { await db.SaveChangesAsync(ct); }
+        catch(DbUpdateConcurrencyException){return Conflict();}
+        return Ok(new {message=row.Kind=="deletion"?"Resposta registrada. Exclusao ainda pendente de processamento.":"Resposta registrada."});
+    }
+
     private bool MaintenanceEnabled => configuration.GetValue<bool>("Duo:Admin:AllowAccountMaintenance");
 
     [HttpPost("unlock")]
