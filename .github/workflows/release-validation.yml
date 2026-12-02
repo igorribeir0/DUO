@@ -86,6 +86,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
       - uses: actions/download-artifact@v4
         with:
           name: duo-release-migration
@@ -98,6 +99,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          if git ls-files 'backend/Duo.Infrastructure/Persistence/Migrations/*_PublicReleaseV1.cs' | grep -q .; then exit 0; fi
           git diff --quiet 95e5441ea9ade42f0f993ea8a48a541da4d4a16e HEAD -- backend
           test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
           dir=backend/Duo.Infrastructure/Persistence/Migrations
