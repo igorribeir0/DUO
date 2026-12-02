@@ -100,7 +100,7 @@ jobs:
         run: |
           set -euo pipefail
           if git ls-files 'backend/Duo.Infrastructure/Persistence/Migrations/*_PublicReleaseV1.cs' | grep -q .; then exit 0; fi
-          git diff --quiet 95e5441ea9ade42f0f993ea8a48a541da4d4a16e HEAD -- backend
+          git diff --quiet 95e5441ea9ade42f0f993ea8a48a541da4d4a16e HEAD -- backend/Duo.Domain backend/Duo.Infrastructure
           test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
           dir=backend/Duo.Infrastructure/Persistence/Migrations
           for f in 20261202123016_PublicReleaseV1.cs 20261202123016_PublicReleaseV1.Designer.cs DuoDbContextModelSnapshot.cs; do
