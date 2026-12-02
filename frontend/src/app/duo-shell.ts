@@ -42,9 +42,11 @@ interface AdminAccount {
   active: boolean; createdAt: string; lockoutEnd: string | null;
 }
 interface MembershipStatus {
-  kind: 'courtesy' | 'pilot';
+  kind: 'courtesy' | 'pilot' | 'paid' | 'required';
   courtesy: { startsAt: string; endsAt: string | null } | null;
-  checkoutAvailable: boolean;
+  checkoutAvailable: boolean; requiresSubscription: boolean; canUse: boolean; syncFailed: boolean;
+  subscription: { plan: 'individual' | 'couple'; monthlyCents: number; status: string; paidUntil: string | null;
+    owner: boolean; partnerAssigned: boolean; canInvite: boolean; canManage: boolean; canResume: boolean } | null;
 }
 interface PlanQuotes {
   individualMonthlyCents: number | null; coupleMonthlyCents: number | null;
@@ -261,6 +263,71 @@ export class DuoShell {
   readonly planQuotes = signal<PlanQuotes | null>(null);
   courtesyDays = 30;
   courtesyPermanent = false;
+  readonly billingBusy = signal(false);
+  billingSeatCode = '';
+  readonly billingInvite = signal<{ code: string; expiresAt: string } | null>(null);
+  async openCheckout(plan: 'individual' | 'couple'): Promise<void> {
+    const quote = this.planQuotes();
+    const cents = plan === 'couple' ? quote?.coupleMonthlyCents : quote?.individualMonthlyCents;
+    if (!quote?.checkoutAvailable || cents == null || this.billingBusy() || this.loading()) return;
+    const current = this.membership();
+    if (!current || current.kind === 'courtesy' || (current.subscription && !current.subscription.canResume)) return;
+    if (!window.confirm('Contratar DUO ' + (plan === 'couple' ? 'Casal' : 'Individual') + ' por ' +
+      (cents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) +
+      ' por mês? A assinatura é recorrente. Confira as condições na página de pagamento.')) return;
+    await this.billingRedirect('/api/membership/checkout', { plan, expectedMonthlyCents: cents }, 'checkout.stripe.com');
+  }
+  async openBillingPortal(): Promise<void> {
+    await this.billingRedirect('/api/membership/portal', {}, 'billing.stripe.com');
+  }
+  private async billingRedirect(path: string, body: object, expectedHost: string): Promise<void> {
+    if (this.billingBusy() || this.loading()) return;
+    const session = this.session;
+    this.billingBusy.set(true);
+    this.error.set('');
+    try {
+      const result = await firstValueFrom(this.http.post<{ url: string }>(path, body, this.authHeaders()));
+      if (session !== this.session) return;
+      const url = new URL(result.url);
+      if (url.protocol !== 'https:' || url.hostname !== expectedHost || url.username || url.password || url.port)
+        throw new Error('Invalid payment URL');
+      window.location.assign(url.href);
+    } catch (error: unknown) {
+      if (session === this.session) this.handleFailure(error);
+    } finally {
+      if (session === this.session) this.billingBusy.set(false);
+    }
+  }
+  async inviteBillingSeat(): Promise<void> {
+    await this.billingAction('seats/invite', {}, 'Convite de assinatura criado. Compartilhe em privado.', true);
+  }
+  async acceptBillingSeat(): Promise<void> {
+    const code = this.billingSeatCode.trim();
+    if (!/^[a-fA-F0-9]{64}$/.test(code)) return this.invalid('Informe o código de 64 caracteres.');
+    if (!window.confirm('Aceitar a segunda vaga? Isto vincula somente a assinatura, não seus dados financeiros.')) return;
+    await this.billingAction('seats/accept', { code }, 'Vaga vinculada com sucesso.');
+  }
+  async leaveBillingSeat(): Promise<void> {
+    if (!window.confirm('Desvincular a segunda vaga? Isso não cancela a cobrança nem apaga o histórico financeiro.')) return;
+    await this.billingAction('seats/leave', {}, 'Vaga desvinculada.');
+  }
+  private async billingAction(action: string, body: object, message: string, invite = false): Promise<void> {
+    if (this.billingBusy() || this.loading()) return;
+    const session = this.session;
+    this.billingBusy.set(true); this.error.set('');
+    try {
+      const result = await firstValueFrom(this.http.post<{ code?: string; expiresAt?: string }>('/api/membership/' + action, body, this.authHeaders()));
+      if (session !== this.session) return;
+      this.billingInvite.set(invite && result?.code && result?.expiresAt ? { code: result.code, expiresAt: result.expiresAt } : null);
+      this.billingSeatCode = '';
+      await this.refreshMembership(session);
+      if (session === this.session) this.notice.set(message);
+    } catch (error: unknown) {
+      if (session === this.session) this.handleFailure(error);
+    } finally {
+      if (session === this.session) this.billingBusy.set(false);
+    }
+  }
   private async refreshMembership(session: number): Promise<void> {
     try {
       const [status, quotes] = await Promise.all([
@@ -1299,6 +1366,9 @@ export class DuoShell {
     this.myUserId.set('');
     this.membership.set(null);
     this.planQuotes.set(null);
+    this.billingBusy.set(false);
+    this.billingSeatCode = '';
+    this.billingInvite.set(null);
     this.dashboard.set(null);
     this.discardPhoto();
     this.clearSharedPhotos();
@@ -1410,6 +1480,8 @@ export class DuoShell {
     this.clearBills();
     this.discardPhoto();
     if (tab !== 'couple' && tab !== 'home') this.clearSharedPhotos();
+    this.billingInvite.set(null);
+    this.billingSeatCode = '';
     this.tab = tab;
     window.scrollTo({ top: 0, behavior: 'auto' });
     this.panel = '';
