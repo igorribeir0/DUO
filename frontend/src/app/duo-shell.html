@@ -1197,7 +1197,7 @@
         </article>
         <article class="editor"><h3>Meus protocolos</h3>
           @for (ticket of supportTickets(); track ticket.id) {
-            <div class="budget-line"><strong>{{ ticket.kind === 'deletion' ? 'Exclusão' : ticket.kind === 'privacy' ? 'Privacidade' : 'Suporte' }} · {{ ticket.status === 'open' ? 'Em análise' : 'Respondido' }}</strong><p class="hint">{{ ticket.id }} · {{ ticket.createdAt | date:'short' }}</p><p>{{ ticket.message }}</p>@if(ticket.reply){<p><strong>Resposta:</strong> {{ ticket.reply }}</p>}</div>
+            <div class="budget-line"><strong>{{ ticket.kind === 'deletion' ? 'Exclusão' : ticket.kind === 'privacy' ? 'Privacidade' : 'Suporte' }} · {{ ticket.status === 'open' ? 'Em análise' : ticket.status === 'cancelled' ? 'Cancelado' : 'Respondido' }}</strong><p class="hint">{{ ticket.id }} · {{ ticket.createdAt | date:'short' }}</p><p>{{ ticket.message }}</p>@if(ticket.reply){<p><strong>Resposta:</strong> {{ ticket.reply }}</p>} @if(ticket.status==='open'){<button type="button" class="secondary" [disabled]="loading()" (click)="cancelSupport(ticket)">Cancelar protocolo</button>}</div>
           } @empty { <p class="empty">Nenhum protocolo registrado.</p> }
         </article>
       </section>
@@ -1321,6 +1321,9 @@
             <button class="secondary" [disabled]="adminBusy() || adminReason.trim().length < 8" (click)="loadAdminSupport()">Consultar protocolos abertos</button>
             @for(ticket of adminSupport(); track ticket.id){
               <div class="budget-line"><strong>{{ ticket.kind }} · {{ ticket.id }}</strong><p>{{ ticket.message }}</p><p class="hint">{{ ticket.createdAt | date:'short' }}</p>
+                @if(ticket.kind==='deletion' && adminErasureEnabled()){
+                  <button class="secondary" [disabled]="adminBusy() || adminReason.trim().length < 8" (click)="eraseIndependentAccount(ticket)">Processar exclusão independente</button>
+                }
                 @if(adminSupportId === ticket.id){
                   <label [for]="'reply-'+ticket.id">Resposta</label><textarea [id]="'reply-'+ticket.id" [(ngModel)]="adminReply" maxlength="2000" rows="3"></textarea>
                   <button class="primary" [disabled]="adminBusy() || adminReply.trim().length < 10" (click)="replySupport(ticket)">Registrar resposta</button>
@@ -1454,6 +1457,13 @@
             <p class="hint">Ao alterar sua senha, as sessões anteriores deixam de ser válidas. Use ao menos 12 caracteres, maiúsculas, minúsculas, número e símbolo.</p>
             <button class="primary" [disabled]="loading() || passwordForm.invalid">Alterar senha</button>
           </form>
+          <h3>Lembretes por e-mail</h3>
+          @if(reminderPreference();as preference){
+            <p class="hint">Receba um lembrete diário quando houver contas nos próximos três dias. Nenhum valor ou descrição da conta será enviado por e-mail.</p>
+            @if(preference.enabled){<button type="button" class="secondary" [disabled]="loading()" (click)="setReminders(false)">Desativar lembretes</button>}
+            @else if(preference.available){<button type="button" class="secondary" [disabled]="loading()" (click)="setReminders(true)">Ativar lembretes</button>}
+            @else{<p class="hint">Envio externo indisponível neste momento.</p>}
+          }
           <h3>Precisa de ajuda?</h3>
           <button class="secondary" [disabled]="loading()" (click)="selectTab('support')">Suporte e solicitações de privacidade</button>
           <h3>Meus dados e privacidade</h3>
