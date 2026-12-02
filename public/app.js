@@ -8,3 +8,7 @@ for(const c of categories){const b=el("button","filter",c);b.type="button";b.dat
 search.addEventListener("input",render);
 dialog.addEventListener("click",e=>{if(e.target===dialog){const rect=dialog.getBoundingClientRect();if(e.clientX<rect.left||e.clientX>rect.right||e.clientY<rect.top||e.clientY>rect.bottom)dialog.close();}});
 render();
+
+for(const button of dialog.querySelectorAll("[data-close-dialog]"))button.addEventListener("click",()=>dialog.close());
+// Retire only the old DUO root worker after this storefront replaces the same domain.
+if("serviceWorker" in navigator){navigator.serviceWorker.getRegistrations().then(regs=>Promise.all(regs.filter(reg=>[reg.active,reg.waiting,reg.installing].some(w=>w&&new URL(w.scriptURL).pathname==="/duo-sw.js")).map(reg=>reg.unregister()))).catch(()=>{});}

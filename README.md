@@ -16,3 +16,7 @@ Abra http://localhost:8080. Rotas de saúde: /health e /ready.
 ## Produção
 
 Antes de publicar: confirmar nome comercial, produtos, regras legais aplicáveis, termos, privacidade, reembolso e aprovação do checkout. Não conectar ao banco DUO. Preservar o serviço e domínios do Railway, remover comando de pré-deploy .NET, isolar variáveis e volumes e manter os dados existentes intactos. Não apagar dados sem backup validado. A loja não possui checkout nem entregas reais nesta versão.
+
+## Validação e transição
+
+A suíte inclui testes de catálogo e HTTP. O workflow CI roda os testes, valida a sintaxe e verifica o container. A prévia tem noindex e robots.txt. O script /duo-sw.js desregistra o worker antigo sem apagar dados do navegador. O corte do domínio deve ser feito somente depois de validar o build, preservar o banco e configurar o isolamento de segredos. Os testes não substituem uma verificação em navegadores reais.

@@ -1,0 +1,16 @@
+import {test,before,after} from 'node:test';
+import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
+import {once} from 'node:events';
+let child,base;
+before(async()=>{
+ child=spawn(process.execPath,['server.mjs'],{env:{...process.env,PORT:'0'},stdio:['ignore','pipe','pipe']});
+ await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(new Error('server startup timeout')),5000);let buffer='';child.once('error',e=>{clearTimeout(timer);reject(e)});child.once('exit',code=>{clearTimeout(timer);reject(new Error('server exited '+code))});child.stdout.on('data',chunk=>{buffer+=chunk;const m=buffer.match(/Listening on (\d+)/);if(m){base='http://127.0.0.1:'+m[1];clearTimeout(timer);resolve()}})});
+});
+after(async()=>{if(child&&child.exitCode===null){const done=once(child,'exit');child.kill();await done;}});
+test('home and security headers',async()=>{const res=await fetch(base);assert.equal(res.status,200);assert.match(await res.text(),/PULSO LABS/);assert.equal(res.headers.get('cache-control'),'no-store');assert.match(res.headers.get('content-security-policy'),/frame-ancestors 'none'/);});
+test('static assets use correct types',async()=>{for(const [path,type] of [['/style.css','text/css'],['/app.js','text/javascript'],['/catalog.mjs','text/javascript'],['/mark.svg','image/svg+xml'],['/duo-sw.js','text/javascript']]){const res=await fetch(base+path);assert.equal(res.status,200);assert.ok(res.headers.get('content-type').startsWith(type));}});
+test('health and readiness',async()=>{for(const path of ['/health','/ready']){const res=await fetch(base+path);assert.equal(res.status,200);assert.equal(await res.text(),'ok');}});
+test('old API is not exposed',async()=>{assert.equal((await fetch(base+'/api/auth/me')).status,404);assert.equal((await fetch(base+'/api/auth/login',{method:'POST'})).status,405);});
+test('head and unknown routes',async()=>{const res=await fetch(base,{method:'HEAD'});assert.equal(res.status,200);assert.equal(await res.text(),'');assert.equal((await fetch(base+'/unknown')).status,404);});
+test('preview is not intended for indexing',async()=>{assert.match(await(await fetch(base+'/robots.txt')).text(),/Disallow: \//);assert.match(await(await fetch(base)).text(),/noindex,nofollow/);});

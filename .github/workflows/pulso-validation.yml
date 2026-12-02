@@ -1,0 +1,31 @@
+name: Validate Pulso Labs
+on:
+  push:
+    branches: ['site/loja-digital']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node --test
+      - run: node --check public/app.js
+      - run: docker build -t pulso-labs-test .
+      - name: Container smoke test
+        run: |
+          set -eu
+          docker run --rm -d --name pulso-test -p 127.0.0.1:8080:8080 pulso-labs-test
+          trap 'docker stop pulso-test >/dev/null || true' EXIT
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8080/ready; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:8080/ready
+          curl -fsS http://127.0.0.1:8080/ | grep -q 'PULSO LABS'
+          curl -fsS http://127.0.0.1:8080/catalog.mjs > /dev/null
