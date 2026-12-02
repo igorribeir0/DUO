@@ -41,7 +41,7 @@ public sealed class AccountDataController(DuoDbContext db, SignInManager<Applica
         var version = User.FindFirstValue(AccountSession.ClaimType);
         var profile = await db.Users.AsNoTracking().Where(u => u.DomainUserId == id && u.DomainUser.IsActive)
             .Select(u => new { u.DomainUserId, u.DomainUser.Name, u.Email, u.EmailConfirmed,
-                u.DomainUser.ProfileImageUrl, u.DomainUser.CreatedAt, u.DomainUser.UpdatedAt, u.SecurityStamp })
+                u.DomainUser.ProfileImageUrl, u.DomainUser.CreatedAt, u.DomainUser.UpdatedAt, u.SecurityStamp, u.BillReminderEnabled })
             .SingleOrDefaultAsync(ct);
         if (profile == null || version == null || !AccountSession.Matches(profile.SecurityStamp, version))
             return Unauthorized();
@@ -144,7 +144,7 @@ public sealed class AccountDataController(DuoDbContext db, SignInManager<Applica
         {
             formatVersion = 6, exportedAt = DateTime.UtcNow,
             profile = new { profile.DomainUserId, profile.Name, profile.Email, profile.EmailConfirmed,
-                profile.ProfileImageUrl, profile.CreatedAt, profile.UpdatedAt },
+                profile.ProfileImageUrl, profile.CreatedAt, profile.UpdatedAt, profile.BillReminderEnabled },
             wallets, categories, transactions, relationships, loans, loanItems = items, loanEvents = events, scheduledBills = bills,
             cards, cardPurchases, cardInstallments, cardPayments,
             goals, goalContributions = contributions,
