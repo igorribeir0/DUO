@@ -138,3 +138,9 @@ form input:focus,form select:focus,form textarea:focus { background:#fff; }
   .tool-tile:not(:disabled):hover,.main-actions button:not(:disabled):hover { border-color:#88bca5; box-shadow:0 8px 20px #173d3510; }
   .primary:not(:disabled):hover,.plus-banner button:not(:disabled):hover { background:var(--duo-action); }
 }
+
+/* Subscription comparison — no free tier and no simulated checkout. */
+.plan-price { margin:20px 0 8px; font-size:clamp(25px,5vw,36px); font-weight:800; color:var(--duo-deep); letter-spacing:-1px; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.plan-price small { display:block; margin-top:5px; font-size:13px; font-weight:600; letter-spacing:0; color:var(--duo-muted); }
+.plan-card .plan-saving { color:#684610; background:var(--duo-gold-soft); border:1px solid #ecd4a4; padding:12px; border-radius:13px; font-weight:600; }
+.membership-status { padding:14px 20px; border:1px solid var(--duo-line); background:var(--duo-paper); border-radius:18px; margin-bottom:16px; }
