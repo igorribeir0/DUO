@@ -1076,12 +1076,12 @@ export class DuoShell {
     const detail = this.adminDetails();
     if (!detail?.courtesyEnabled || detail.account.userId !== id || this.adminBusy()) return;
     const days = operation === 'grant' && !this.courtesyPermanent ? this.courtesyDays : null;
-    if (days !== null && (!Number.isInteger(days) || days < 1 || days > 3650))
+    if (operation === 'grant' && !this.courtesyPermanent && (days === null || !Number.isInteger(days) || days < 1 || days > 3650))
       return this.invalid('Informe de 1 a 3650 dias.');
     const duration = days === null ? 'sem vencimento' : 'por ' + days + ' dias';
     if (!window.confirm((operation === 'grant' ? 'Conceder acesso de cortesia ' + duration + '?' : 'Revogar o passe de cortesia?') + '\nConta: ' + detail.account.email)) return;
     void this.adminRead<{ message: string }>('users/' + id + '/courtesy/' + operation,
-      { confirmUserId: id, days }, result => {
+      { confirmUserId: id, days, permanent: operation === 'grant' && this.courtesyPermanent }, result => {
         this.adminDetails.set(null);
         this.courtesyDays = 30;
         this.courtesyPermanent = false;
@@ -1423,7 +1423,7 @@ export class DuoShell {
     this.newPassword = '';
     this.confirmNewPassword = '';
     this.exportPassword = '';
-    if (tab === 'couple' || tab === 'insights' || tab === 'cards' || tab === 'goals' || tab === 'bills' || tab === 'account' || tab === 'home') void this.reload();
+    if (tab === 'couple' || tab === 'insights' || tab === 'cards' || tab === 'goals' || tab === 'bills' || tab === 'account' || tab === 'home' || tab === 'plus') void this.reload();
   }
 
   openPanel(panel: typeof this.panel, type = 2): void {
