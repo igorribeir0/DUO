@@ -264,11 +264,28 @@ export class DuoShell {
   private adminToken = '';
   private adminGeneration = 0;
   private adminTimer: ReturnType<typeof setTimeout> | undefined;
+  readonly reminderPreference=signal<{enabled:boolean;available:boolean}|null>(null);
+  setReminders(enabled:boolean):void{
+    void this.mutate(()=>firstValueFrom(this.http.put('/api/account/reminders',{enabled},this.authHeaders())),
+      enabled?'Lembretes ativados.':'Lembretes desativados.');
+  }
+  cancelSupport(ticket:SupportTicket):void{
+    if(!window.confirm('Cancelar este protocolo?'))return;
+    void this.mutate(()=>this.post('account/support/'+ticket.id+'/cancel'),'Solicitação cancelada.');
+  }
+  eraseIndependentAccount(ticket:SupportTicket):void{
+    if(ticket.kind!=='deletion'||ticket.status!=='open')return;
+    if(window.prompt('Após revisar retenção e vínculos, digite EXCLUIR para remover definitivamente os dados individuais deste protocolo. Não há desfazer.')!=='EXCLUIR')return;
+    void this.adminRead<{message:string}>('support/'+ticket.id+'/erase',{confirmRequestId:ticket.id},result=>{
+      this.adminSupport.set([]);this.adminDetails.set(null);this.adminSupportId='';this.adminReply='';this.notice.set(result.message);
+    });
+  }
   readonly budgetPage=signal<BudgetPage|null>(null);
   readonly planningAlerts=signal<AlertsPage|null>(null);
   readonly cashReport=signal<CashReport|null>(null);
   readonly supportTickets=signal<SupportTicket[]>([]);
   readonly adminSupport=signal<SupportTicket[]>([]);
+  readonly adminErasureEnabled=signal(false);
   adminReply='';
   adminSupportId='';
   planningMonth='';
@@ -300,6 +317,9 @@ export class DuoShell {
       const data=await firstValueFrom(this.http.get<CashReport>('/api/reports?month='+encodeURIComponent(this.reportMonth),this.authHeaders()));
       if(session!==this.session)return;
       this.cashReport.set(data);this.reportMonth=data.month;
+    }else if(this.tab==='account'){
+      const data=await firstValueFrom(this.http.get<{enabled:boolean;available:boolean}>('/api/account/reminders',this.authHeaders()));
+      if(session===this.session)this.reminderPreference.set(data);
     }else if(this.tab==='support'){
       const data=await firstValueFrom(this.http.get<SupportTicket[]>('/api/account/support',this.authHeaders()));
       if(session!==this.session)return;
@@ -334,7 +354,9 @@ export class DuoShell {
   }
   loadAdminSupport():void{
     this.adminSupportId='';this.adminReply='';
-    void this.adminRead<SupportTicket[]>('support/list',{},rows=>this.adminSupport.set(rows));
+    void this.adminRead<{tickets:SupportTicket[];erasureEnabled:boolean}>('support/list',{},data=>{
+      this.adminSupport.set(data.tickets);this.adminErasureEnabled.set(data.erasureEnabled);
+    });
   }
   replySupport(ticket:SupportTicket):void{
     if(this.adminReply.trim().length<10||!window.confirm('Registrar resposta ao protocolo selecionado?'))return;
@@ -1141,7 +1163,7 @@ export class DuoShell {
     this.adminOverview.set(null);
     this.adminResults.set(null);
     this.adminDetails.set(null);
-    this.adminSupport.set([]);this.adminReply='';this.adminSupportId='';
+    this.adminSupport.set([]);this.adminErasureEnabled.set(false);this.adminReply='';this.adminSupportId='';
     this.adminPassword = '';
     this.adminCode = '';
     this.adminQuery = '';
@@ -1449,6 +1471,7 @@ export class DuoShell {
     this.exportPassword = '';
     this.userName.set('');
     this.myUserId.set('');
+    this.reminderPreference.set(null);
     this.budgetPage.set(null);this.planningAlerts.set(null);this.cashReport.set(null);this.supportTickets.set([]);
     this.planningMonth='';this.reportMonth='';this.budgetCategory='';this.budgetLimit=null;
     this.supportKind='support';this.supportMessage='';this.supportPassword='';this.supportRequestId='';this.supportFingerprint='';
