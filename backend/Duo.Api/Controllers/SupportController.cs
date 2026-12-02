@@ -32,6 +32,18 @@ public sealed class SupportController(DuoDbContext db, SignInManager<Application
             .Select(x=>new {x.Id,x.Kind,x.Message,x.Status,x.Reply,x.CreatedAt,x.ReviewedAt}).ToListAsync(ct));
     }
 
+    [HttpPost("{id:guid}/cancel")]
+    public async Task<IActionResult> Cancel(Guid id,CancellationToken ct)
+    {
+        var user=await CurrentUser.GetActiveUserIdAsync(User,db);
+        if(user==null)return Unauthorized();
+        var row=await db.SupportRequests.SingleOrDefaultAsync(x=>x.Id==id && x.UserId==user && x.Status=="open",ct);
+        if(row==null)return NotFound();
+        row.Status="cancelled";row.SetUpdated();
+        try{await db.SaveChangesAsync(ct);}catch(DbUpdateConcurrencyException){return Conflict();}
+        return NoContent();
+    }
+
     [HttpPost]
     [EnableRateLimiting("auth")]
     public async Task<IActionResult> Create(NewRequest request,CancellationToken ct)
