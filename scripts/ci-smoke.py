@@ -75,7 +75,7 @@ request={"requestId":str(uuid.uuid4()),"kind":"deletion","message":"CI explicit 
 ticket=call("POST","/api/account/support",a,request)
 secret=base64.b32encode(os.urandom(20)).decode()
 env={**os.environ,"Duo__Admin__Enabled":"true","Duo__Admin__OwnerUserId":owner,"Duo__Admin__TotpSecret":secret,
-    "Duo__Admin__AllowCourtesyPasses":"true","Duo__Admin__AllowAccountErasure":"true"}
+    "Duo__Admin__AllowCourtesyPasses":"true","Duo__Admin__AllowAccountErasure":"true","Duo__Billing__RequireSubscription":"true"}
 # The owner password is obtained from account() above, never logged.
 with open("/tmp/duo-ci-admin.log","w") as log:
     process=subprocess.Popen(["dotnet","run","--project","backend/Duo.Api","--no-build","--no-launch-profile","--urls","http://127.0.0.1:5089"],env=env,stdout=log,stderr=subprocess.STDOUT)
@@ -95,10 +95,15 @@ with open("/tmp/duo-ci-admin.log","w") as log:
         unlocked=call("POST","/api/admin/unlock",b,{"password":owner_pw,"code":code})
         admin=unlocked["token"]
         reason="CI authorized administrative test"
+        call("POST","/api/wallets",a,{"name":"Blocked","type":4,"initialBalance":0,"color":"#173d35"},(402,))
+        assert call("GET","/api/membership/me",a)["kind"]=="required"
         call("POST","/api/admin/users/"+target+"/courtesy/grant",b,{"confirmUserId":target,"reason":reason,"days":30,"permanent":False},admin=admin)
         assert call("GET","/api/membership/me",a)["kind"]=="courtesy"
+        call("POST","/api/wallets",a,{"name":"Courtesy wallet","type":4,"initialBalance":0,"color":"#173d35"},(201,))
         call("POST","/api/admin/users/"+target+"/courtesy/revoke",b,{"confirmUserId":target,"reason":reason,"days":None,"permanent":False},admin=admin)
-        assert call("GET","/api/membership/me",a)["kind"]=="pilot"
+        assert call("GET","/api/membership/me",a)["kind"]=="required"
+        call("POST","/api/wallets",a,{"name":"Blocked again","type":4,"initialBalance":0,"color":"#173d35"},(402,))
+        assert len(call("GET","/api/reports?month="+month,a)["rows"])==1
         queue=call("POST","/api/admin/support/list",b,{"reason":reason},admin=admin)
         assert any(t["id"]==ticket["id"] for t in queue["tickets"])
         call("POST","/api/admin/support/"+ticket["id"]+"/erase",a,{"confirmRequestId":ticket["id"],"reason":reason},(401,403))
