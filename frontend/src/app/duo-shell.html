@@ -29,10 +29,16 @@
 
     @if (tab === 'home' || tab === 'finance') {
     @if (tab === 'home') {
-    <section class="greeting">
-      <small>MINHA VIDA FINANCEIRA</small>
-      <h1>Olá, {{ firstName }}!</h1>
-      <p>Cuide do presente. Construa o futuro.</p>
+    <section class="greeting personal-greeting">
+      <div>
+        <small>MINHA VIDA FINANCEIRA</small>
+        <h1>Olá, {{ firstName }}!</h1>
+        <p>Pequenas escolhas, grandes conquistas.</p>
+      </div>
+      <button type="button" class="avatar-button" (click)="selectTab('account')" [disabled]="loading()" aria-label="Abrir meu perfil">
+        @if (avatarSrc; as src) { <img [src]="src" alt=""> }
+        @else { <span>{{ initials(userName()) }}</span> }
+      </button>
     </section>
 
     <section class="balance-card">
@@ -380,12 +386,27 @@
     <section class="section">
       <h3>Nosso espaço</h3>
 
-      <article class="couple-card">
+      <article class="couple-card personalized-couple" [class.has-cover]="coverSrc">
+        @if (coverSrc; as src) {
+          <img class="couple-cover" [src]="src" alt="Foto escolhida pelo casal">
+        }
+        <div class="couple-copy">
         <small>VIDA A DOIS</small>
 
         @if (couple()?.isLinked) {
           <h2>{{ couple()?.name }}</h2>
-          <p>Contas vinculadas com privacidade.</p>
+          <p>Construindo uma vida juntos, no nosso ritmo.</p>
+          <div class="couple-avatars">
+            @for (member of couple()?.members ?? []; track member.userId) {
+              <div class="member-avatar" [attr.aria-label]="member.name">
+                @if (memberAvatar(member); as src) { <img [src]="src" alt=""> }
+                @else { <span>{{ initials(member.name) }}</span> }
+              </div>
+            }
+            @if (linkedDays !== null) {
+              <span class="together-pill">{{ linkedDays === 0 ? 'Nosso primeiro dia no DUO' : linkedDays + ' dias conectados no DUO' }}</span>
+            }
+          </div>
         } @else {
           <h2>Modo casal</h2>
           <p>
@@ -397,15 +418,37 @@
         @if (tab === 'home') {
           <button class="secondary" [disabled]="loading()" (click)="selectTab('couple')">{{ couple()?.isLinked ? 'Ver nosso espaço →' : 'Configurar modo casal →' }}</button>
         }
+        </div>
       </article>
     </section>
 
     @if (tab === 'couple') {
       <section class="editor">
         @if (couple()?.isLinked) {
-          <h3>Integrantes</h3>
-          @for (member of couple()?.members ?? []; track member.userId) {
-            <p>{{ member.name }} {{ member.isMe ? '(você)' : '' }}</p>
+          <h3>Nosso espaço, do nosso jeito</h3>
+          <div class="member-list">
+            @for (member of couple()?.members ?? []; track member.userId) {
+              <div class="member-row"><div class="member-avatar">
+                @if (memberAvatar(member); as src) { <img [src]="src" alt=""> }
+                @else { <span>{{ initials(member.name) }}</span> }
+              </div><span>{{ member.name }} {{ member.isMe ? '(você)' : '' }}</span></div>
+            }
+          </div>
+          @if (photos()?.enabled) {
+            <div class="photo-settings">
+              <p class="hint">Escolham uma foto para o espaço de vocês. Apenas os dois integrantes do vínculo atual podem consultá-la. Qualquer um pode remover ou substituir a imagem.</p>
+              <label class="photo-picker" for="couplePhoto">Escolher foto do casal</label>
+              <input class="photo-input" id="couplePhoto" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" [disabled]="loading() || photoBusy() || needsRefresh()" (change)="preparePhoto($event, 'couple')">
+              @if (photoDraft; as draft) {
+                @if (draft.kind === 'couple') {
+                  <img class="photo-preview cover-preview" [src]="draft.preview" alt="Prévia da foto do casal">
+                  <button class="primary" [disabled]="loading() || needsRefresh()" (click)="savePhoto()">Salvar foto</button>
+                  <button class="secondary" [disabled]="loading()" (click)="discardPhoto()">Cancelar</button>
+                }
+              }
+              @if (coverSrc) { <button class="text-action" [disabled]="loading() || needsRefresh()" (click)="removePhoto('couple')">Remover foto</button> }
+              @if (photoBusy()) { <p class="hint" role="status">Preparando foto...</p> }
+            </div>
           }
           <h3>Resumo financeiro do casal</h3>
           <p class="hint">Os saldos são atuais; receitas e despesas correspondem ao mês indicado. Apenas os totais autorizados pelo parceiro são exibidos.</p>
@@ -456,6 +499,7 @@
           @if (invitation(); as invite) {
             <label for="inviteCode">Código para compartilhar em privado</label>
             <textarea id="inviteCode" readonly [value]="invite.token" rows="3"></textarea>
+            <button type="button" class="secondary" [disabled]="loading()" (click)="copyInvitation()">Copiar convite</button>
             <p class="hint">Expira em {{ invite.expiresAt | date:'dd/MM/yyyy HH:mm' }}. Copie antes de sair da sessão.</p>
           } @else {
             <p class="hint">Se você perdeu o código, cancele o convite pendente e crie outro.</p>
@@ -1061,6 +1105,29 @@
         <h1 class="page-title">Minha conta</h1>
         <div class="editor">
           <h3>Perfil</h3>
+          <div class="profile-hero">
+            <div class="member-avatar profile-avatar">
+              @if (avatarSrc; as src) { <img [src]="src" alt="Minha foto de perfil"> }
+              @else { <span>{{ initials(userName()) }}</span> }
+            </div>
+            <div><strong>{{ userName() }}</strong><p class="hint">Seu espaço, suas escolhas.</p></div>
+          </div>
+          @if (photos()?.enabled) {
+            <div class="photo-settings">
+              <p class="hint">Sua foto ficará visível para você e para o parceiro vinculado atualmente.</p>
+              <label class="photo-picker" for="profilePhoto">Escolher foto de perfil</label>
+              <input class="photo-input" id="profilePhoto" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" [disabled]="loading() || photoBusy() || needsRefresh()" (change)="preparePhoto($event, 'profile')">
+              @if (photoDraft; as draft) {
+                @if (draft.kind === 'profile') {
+                  <img class="photo-preview avatar-preview" [src]="draft.preview" alt="Prévia da foto de perfil">
+                  <button class="primary" [disabled]="loading() || needsRefresh()" (click)="savePhoto()">Salvar foto</button>
+                  <button class="secondary" [disabled]="loading()" (click)="discardPhoto()">Cancelar</button>
+                }
+              }
+              @if (avatarSrc) { <button class="text-action" [disabled]="loading() || needsRefresh()" (click)="removePhoto('profile')">Remover foto</button> }
+              @if (photoBusy()) { <p class="hint" role="status">Preparando foto...</p> }
+            </div>
+          } @else { <p class="hint">Personalização de fotos indisponível neste ambiente.</p> }
           <form #profileForm="ngForm" (ngSubmit)="saveProfile()">
             <label for="profileName">Seu nome</label>
             <input id="profileName" name="profileName" [(ngModel)]="profileName" autocomplete="name" minlength="2" maxlength="150" required>
