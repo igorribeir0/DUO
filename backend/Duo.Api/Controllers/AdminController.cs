@@ -1,6 +1,8 @@
 using System.ComponentModel.DataAnnotations;
 using System.Data;
 using Duo.Api.Helpers;
+using Duo.Domain.Entities;
+using Npgsql;
 using Duo.Api.Services;
 using Duo.Infrastructure.Identity;
 using Duo.Infrastructure.Persistence;
@@ -39,6 +41,68 @@ public sealed class AdminController(DuoDbContext db, OwnerAdmin admin, SignInMan
 
     [HttpGet("status")]
     public IActionResult Status() => Ok(new { available = true, unlocked = Allowed, maintenanceEnabled = MaintenanceEnabled });
+
+    private bool CourtesyEnabled => configuration.GetValue<bool>("Duo:Admin:AllowCourtesyPasses");
+
+    public sealed record CourtesyRequest(Guid ConfirmUserId,
+        [Required, StringLength(250, MinimumLength = 8)] string Reason, int? Days);
+
+    [HttpPost("users/{id:guid}/courtesy/{operation}")]
+    public async Task<IActionResult> ChangeCourtesy(Guid id, string operation, CourtesyRequest request, CancellationToken ct)
+    {
+        if (!Allowed) return Unauthorized();
+        if (!CourtesyEnabled) return StatusCode(403, new { message = "Cortesias desabilitadas neste ambiente." });
+        if (id == Guid.Empty || request.ConfirmUserId != id || !ValidReason(request.Reason) ||
+            operation is not ("grant" or "revoke") ||
+            (operation == "grant" && request.Days is < 1 or > 3650) ||
+            (operation == "revoke" && request.Days != null))
+            return BadRequest(new { message = "Confirme a conta, operacao, motivo e validade." });
+        var actor = await CurrentUser.GetActiveUserIdAsync(User, db);
+        if (actor == null) return Unauthorized();
+        if (!await admin.AuditAsync(User, "courtesy_" + operation + "_requested", id, request.Reason.Trim(), ct))
+            return AuditUnavailable();
+        try
+        {
+            await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+            if (!await db.Users.AnyAsync(x => x.DomainUserId == id && x.DomainUser.IsActive && x.EmailConfirmed, ct))
+                return NotFound(new { message = "Conta ativa com e-mail confirmado nao encontrada." });
+            var now = DateTimeOffset.UtcNow;
+            var existing = await db.CourtesyPasses.SingleOrDefaultAsync(x => x.UserId == id && x.RevokedAt == null, ct);
+            if (operation == "revoke" && existing == null)
+                return Conflict(new { message = "Nenhuma cortesia aberta." });
+            if (operation == "grant" && existing != null && MembershipRules.IsActive(existing.StartsAt, existing.EndsAt, existing.RevokedAt, now))
+                return Conflict(new { message = "Ja existe uma cortesia ativa. Revogue antes de conceder outra." });
+            if (!Allowed) return Unauthorized();
+            if (existing != null)
+            {
+                existing.RevokedAt = now;
+                existing.RevokedByUserId = actor.Value;
+                existing.RevocationReason = request.Reason.Trim();
+                existing.SetUpdated();
+                // Release the unique unrevoked-row constraint before adding another pass.
+                await db.SaveChangesAsync(ct);
+            }
+            if (operation == "grant")
+            {
+                db.CourtesyPasses.Add(new CourtesyPass { UserId = id, GrantedByUserId = actor.Value,
+                    Reason = request.Reason.Trim(), StartsAt = now,
+                    EndsAt = request.Days.HasValue ? now.AddDays(request.Days.Value) : null });
+                await db.SaveChangesAsync(ct);
+            }
+            if (!Allowed) return Unauthorized();
+            await transaction.CommitAsync(ct);
+            var audited = await admin.AuditAsync(User, "courtesy_" + operation + "_committed", id, "Operacao persistida", CancellationToken.None);
+            return Ok(new { message = audited
+                ? (operation == "grant" ? "Cortesia concedida." : "Cortesia revogada.")
+                : "Operacao persistida no historico de cortesias; auditoria externa indisponivel. Consulte os detalhes." });
+        }
+        catch (Exception ex) when (ex is DbUpdateConcurrencyException ||
+            (ex is PostgresException pg && pg.SqlState is "40001" or "23505" or "40P01") ||
+            (ex is DbUpdateException { InnerException: PostgresException pe } && pe.SqlState is "40001" or "23505" or "40P01"))
+        {
+            return Conflict(new { message = "Alteracao concorrente. Consulte a conta novamente." });
+        }
+    }
 
     private bool MaintenanceEnabled => configuration.GetValue<bool>("Duo:Admin:AllowAccountMaintenance");
 
@@ -142,9 +206,15 @@ public sealed class AdminController(DuoDbContext db, OwnerAdmin admin, SignInMan
             u.AccessFailedCount, u.TwoFactorEnabled, hasPassword = u.PasswordHash != null
         }).SingleOrDefaultAsync(ct);
         if (account == null) return NotFound();
+        var now = DateTimeOffset.UtcNow;
+        var courtesy = await db.CourtesyPasses.AsNoTracking().Where(x => x.UserId == id && x.RevokedAt == null)
+            .Select(x => new { x.StartsAt, x.EndsAt, active = x.StartsAt <= now && (x.EndsAt == null || x.EndsAt > now) })
+            .SingleOrDefaultAsync(ct);
         var result = new
         {
             account,
+            courtesy,
+            courtesyEnabled = CourtesyEnabled && account.active && account.EmailConfirmed,
             maintenanceEnabled = MaintenanceEnabled && account.active && !account.TwoFactorEnabled &&
                 account.userId != await CurrentUser.GetActiveUserIdAsync(User, db),
             wallets = await db.Wallets.CountAsync(w => w.UserId == id, ct),
