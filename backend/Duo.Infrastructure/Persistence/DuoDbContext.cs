@@ -51,6 +51,9 @@ public class DuoDbContext
 
     public DbSet<PaidMembership> PaidMemberships => Set<PaidMembership>();
 
+    public DbSet<MonthlyBudget> MonthlyBudgets => Set<MonthlyBudget>();
+    public DbSet<SupportRequest> SupportRequests => Set<SupportRequest>();
+
     protected override void OnModelCreating(
         ModelBuilder builder)
     {
@@ -137,6 +140,29 @@ public class DuoDbContext
             entity.HasOne<Category>().WithMany().HasForeignKey(x => x.CategoryId).OnDelete(DeleteBehavior.Restrict);
         });
 
+        builder.Entity<MonthlyBudget>(entity =>
+        {
+            entity.ToTable("MonthlyBudgets");
+            entity.Property(x => x.Month).HasMaxLength(7).IsRequired();
+            entity.Property(x => x.Limit).HasPrecision(18,2);
+            entity.Property(x => x.UpdatedAt).IsConcurrencyToken();
+            entity.HasIndex(x => new { x.UserId, x.Month, x.CategoryId }).IsUnique();
+            entity.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<Category>().WithMany().HasForeignKey(x => x.CategoryId).OnDelete(DeleteBehavior.Restrict);
+        });
+        builder.Entity<SupportRequest>(entity =>
+        {
+            entity.ToTable("SupportRequests");
+            entity.Property(x => x.Kind).HasMaxLength(24).IsRequired();
+            entity.Property(x => x.Message).HasMaxLength(2000).IsRequired();
+            entity.Property(x => x.Status).HasMaxLength(16).IsRequired();
+            entity.Property(x => x.Reply).HasMaxLength(2000);
+            entity.Property(x => x.UpdatedAt).IsConcurrencyToken();
+            entity.HasIndex(x => new { x.UserId,x.RequestId }).IsUnique();
+            entity.HasIndex(x => new { x.Status,x.CreatedAt });
+            entity.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<User>().WithMany().HasForeignKey(x => x.ReviewedByUserId).OnDelete(DeleteBehavior.Restrict);
+        });
         builder.Entity<PaidMembership>(entity =>
         {
             entity.ToTable("PaidMemberships");
