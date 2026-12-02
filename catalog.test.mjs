@@ -5,4 +5,6 @@ test('search ignores accents and case',()=>assert.ok(filterProducts('Todas','EST
 test('combined filters',()=>assert.equal(filterProducts('Simulação','mercados').length,0));
 test('blank and unknown queries',()=>{assert.equal(filterProducts('Todas','  ').length,3);assert.equal(filterProducts('Todas','xyz123').length,0);});
 
-test('product display names are Portuguese',()=>{assert.deepEqual(products.map(p=>p.name),['Análise de Dados','Estatísticas Esportivas','Laboratório de Probabilidades']);});
+test('product display names are Portuguese',()=>{assert.deepEqual(products.map(p=>p.name),['Estatísticas Esportivas','Análise de Dados','Laboratório de Probabilidades']);});
+
+test('sports content is first and separately filterable',()=>{assert.equal(products[0].id,'sport');assert.equal(products[0].featured,true);assert.deepEqual(filterProducts('Esportes').map(p=>p.id),['sport']);});
