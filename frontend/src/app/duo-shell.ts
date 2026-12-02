@@ -41,7 +41,18 @@ interface AdminAccount {
   userId: string; name: string; email: string | null; emailConfirmed: boolean;
   active: boolean; createdAt: string; lockoutEnd: string | null;
 }
+interface MembershipStatus {
+  kind: 'courtesy' | 'pilot';
+  courtesy: { startsAt: string; endsAt: string | null } | null;
+  checkoutAvailable: boolean;
+}
+interface PlanQuotes {
+  individualMonthlyCents: number | null; coupleMonthlyCents: number | null;
+  savingsCents: number | null; checkoutAvailable: boolean;
+}
 interface AdminDetails {
+  courtesyEnabled: boolean;
+  courtesy: { startsAt: string; endsAt: string | null; active: boolean } | null;
   account: AdminAccount & { updatedAt: string | null; accessFailedCount: number; twoFactorEnabled: boolean; hasPassword: boolean };
   maintenanceEnabled: boolean;
   wallets: number; transactions: number; categories: number; loans: number; linked: boolean;
@@ -246,6 +257,26 @@ export class DuoShell {
   private adminToken = '';
   private adminGeneration = 0;
   private adminTimer: ReturnType<typeof setTimeout> | undefined;
+  readonly membership = signal<MembershipStatus | null>(null);
+  readonly planQuotes = signal<PlanQuotes | null>(null);
+  courtesyDays = 30;
+  courtesyPermanent = false;
+  private async refreshMembership(session: number): Promise<void> {
+    try {
+      const [status, quotes] = await Promise.all([
+        firstValueFrom(this.http.get<MembershipStatus>('/api/membership/me', this.authHeaders())),
+        firstValueFrom(this.http.get<PlanQuotes>('/api/membership/plans'))
+      ]);
+      if (session !== this.session) return;
+      this.membership.set(status);
+      this.planQuotes.set(quotes);
+    } catch (error: unknown) {
+      if (session !== this.session) return;
+      this.membership.set(null);
+      this.planQuotes.set(null);
+      if (error instanceof HttpErrorResponse && error.status === 401) throw error;
+    }
+  }
   readonly bills = signal<BillCalendarData | null>(null);
   billsMonth = '';
   billFilter: 'all' | 'pending' | 'settled' | 'overdue' | 'cancelled' = 'all';
@@ -964,6 +995,8 @@ export class DuoShell {
     this.adminCode = '';
     this.adminQuery = '';
     this.adminReason = '';
+    this.courtesyDays = 30;
+    this.courtesyPermanent = false;
     if (hadToken) void firstValueFrom(this.http.post('/api/admin/lock', {}, headers)).catch(() => {});
   }
 
@@ -1039,6 +1072,23 @@ export class DuoShell {
     void this.adminRead<{ message: string }>('users/' + id + '/send-recovery', {}, data => this.notice.set(data.message));
   }
 
+  changeCourtesy(id: string, operation: 'grant' | 'revoke'): void {
+    const detail = this.adminDetails();
+    if (!detail?.courtesyEnabled || detail.account.userId !== id || this.adminBusy()) return;
+    const days = operation === 'grant' && !this.courtesyPermanent ? this.courtesyDays : null;
+    if (days !== null && (!Number.isInteger(days) || days < 1 || days > 3650))
+      return this.invalid('Informe de 1 a 3650 dias.');
+    const duration = days === null ? 'sem vencimento' : 'por ' + days + ' dias';
+    if (!window.confirm((operation === 'grant' ? 'Conceder acesso de cortesia ' + duration + '?' : 'Revogar o passe de cortesia?') + '\nConta: ' + detail.account.email)) return;
+    void this.adminRead<{ message: string }>('users/' + id + '/courtesy/' + operation,
+      { confirmUserId: id, days }, result => {
+        this.adminDetails.set(null);
+        this.courtesyDays = 30;
+        this.courtesyPermanent = false;
+        this.notice.set(result.message + ' Consulte os detalhes novamente.');
+      });
+  }
+
   maintainAdminUser(id: string, operation: 'revoke-sessions' | 'unlock-account' | 'require-password-reset'): void {
     const detail = this.adminDetails();
     if (!detail?.maintenanceEnabled || detail.account.userId !== id || this.adminBusy()) return;
@@ -1098,6 +1148,7 @@ export class DuoShell {
     this.privacy = { ...(couple.privacy ?? { shareBalance: false, shareIncome: false, shareExpenses: false }) };
     if (couple.status !== 'PendingInvitation') this.invitation.set(null);
     await this.refreshPhotos(session);
+    await this.refreshMembership(session);
     if (session !== this.session) return;
     if (this.tab === 'insights') await this.refreshInsights(session);
     if (this.tab === 'cards') await this.refreshCards(session);
@@ -1246,6 +1297,8 @@ export class DuoShell {
     this.exportPassword = '';
     this.userName.set('');
     this.myUserId.set('');
+    this.membership.set(null);
+    this.planQuotes.set(null);
     this.dashboard.set(null);
     this.discardPhoto();
     this.clearSharedPhotos();
