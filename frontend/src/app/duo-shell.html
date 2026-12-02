@@ -54,6 +54,14 @@
     </section>
     }
 
+    @if (tab === 'home') {
+      <button type="button" class="insight-shortcut" (click)="selectTab('insights')" [disabled]="loading()">
+        <span class="insight-shortcut-icon" aria-hidden="true">↗</span>
+        <span><strong>Minha evolução</strong><small>Descubra seus resultados e conquistas</small></span>
+        <span aria-hidden="true">›</span>
+      </button>
+    }
+
     @if (tab === 'finance' && !panel) {
       <section class="page-heading">
         <h1>Finanças</h1>
@@ -63,6 +71,7 @@
         <button [class.active]="financeView === 'statement'" [attr.aria-current]="financeView === 'statement' ? 'page' : null" [disabled]="loading()" (click)="selectFinance('statement')">Extrato</button>
         <button [class.active]="financeView === 'wallets'" [attr.aria-current]="financeView === 'wallets' ? 'page' : null" [disabled]="loading()" (click)="selectFinance('wallets')">Carteiras</button>
         <button [class.active]="financeView === 'categories'" [attr.aria-current]="financeView === 'categories' ? 'page' : null" [disabled]="loading()" (click)="selectFinance('categories')">Categorias</button>
+        <button [disabled]="loading()" (click)="selectTab('insights')">Evolução</button>
       </nav>
     }
 
@@ -730,6 +739,90 @@
       }
     </section>
 
+    }
+
+    @if (tab === 'insights') {
+      <section class="section insights-page">
+        <div class="item-heading insight-heading">
+          <div><small>MINHA EVOLUÇÃO</small><h1>Seu dinheiro, sua história.</h1><p>Entenda o caminho que você está construindo.</p></div>
+          <button class="secondary" [disabled]="loading()" (click)="selectTab('home')">Voltar</button>
+        </div>
+        @if (insightsMessage()) {
+          <p class="error" role="alert">{{ insightsMessage() }}</p>
+          <button class="secondary" [disabled]="loading()" (click)="reload()">Tentar novamente</button>
+        }
+        @if (loading() && !insights()) { <p role="status">Preparando sua retrospectiva…</p> }
+        @if (insights(); as report) {
+          <div class="insight-period">
+            <button class="secondary" aria-label="Mês anterior" [disabled]="loading() || report.month === '1900-01'" (click)="shiftInsightsMonth(-1)">‹</button>
+            <div><strong>{{ monthLabel(report.month) }}</strong><small>{{ report.focus.isPartial ? 'Mês em andamento' : 'Mês concluído' }}</small></div>
+            <button class="secondary" aria-label="Próximo mês" [disabled]="loading() || report.month >= report.currentMonth" (click)="shiftInsightsMonth(1)">›</button>
+          </div>
+          <div class="insight-hero">
+            <div class="item-heading"><small>RESULTADO DO PERÍODO</small><button class="insight-visibility" type="button" [attr.aria-pressed]="balanceHidden()" (click)="toggleBalance()">{{ balanceHidden() ? 'Mostrar valores' : 'Ocultar valores' }}</button></div>
+            <h2>{{ balanceHidden() ? '••••••' : (report.focus.result | currency:'BRL') }}</h2>
+            @if (!balanceHidden()) {
+              <p>{{ report.focus.entryCount === 0 ? 'Nenhum registro de receita ou despesa neste mês.' : report.focus.result > 0 ? 'Suas receitas superaram suas despesas registradas.' : report.focus.result < 0 ? 'Suas despesas registradas superaram suas receitas.' : 'Receitas e despesas registradas se equilibraram.' }}</p>
+            }
+            <div class="insight-hero-grid">
+              <div><small>Receitas</small><strong>{{ balanceHidden() ? '••••' : (report.focus.income | currency:'BRL') }}</strong></div>
+              <div><small>Despesas</small><strong>{{ balanceHidden() ? '••••' : (report.focus.expenses | currency:'BRL') }}</strong></div>
+            </div>
+            @if (!balanceHidden() && report.focus.savingsRate !== null) {
+              <small>Resultado sobre a receita: {{ report.focus.savingsRate }}%</small>
+            }
+          </div>
+          <p class="hint">O resultado é a diferença entre receitas e despesas registradas, não o saldo da conta. Transferências, empréstimos e ajustes de saldo não entram no cálculo.</p>
+          @if (!balanceHidden()) {
+            <div class="insight-card">
+              <h3>Seu ritmo nos últimos meses</h3>
+              <div class="insight-legend"><span><i class="insight-income"></i>Receitas</span><span><i class="insight-expense"></i>Despesas</span></div>
+              @for (month of report.months; track month.month) {
+                <div class="insight-month">
+                  <div class="item-heading"><strong>{{ monthLabel(month.month, true) }}{{ month.isPartial ? ' · parcial' : '' }}</strong><small>{{ month.entryCount === 0 ? 'Sem registros' : (month.result | currency:'BRL') }}</small></div>
+                  <div class="insight-bar-line"><div class="insight-track"><span class="insight-income" [style.width.%]="insightWidth(month.income)"></span></div><small>{{ month.income | currency:'BRL' }}</small></div>
+                  <div class="insight-bar-line"><div class="insight-track"><span class="insight-expense" [style.width.%]="insightWidth(month.expenses)"></span></div><small>{{ month.expenses | currency:'BRL' }}</small></div>
+                </div>
+              }
+            </div>
+            @if (report.previous; as previous) {
+              @if (!report.focus.isPartial && report.focus.entryCount > 0 && previous.entryCount > 0) {
+                <div class="insight-card">
+                  <h3>Comparação com o mês anterior</h3>
+                  <p>Resultado em {{ monthLabel(previous.month, true) }}: <strong>{{ previous.result | currency:'BRL' }}</strong></p>
+                  <p>Variação do resultado: <strong>{{ report.focus.result - previous.result | currency:'BRL' }}</strong></p>
+                  <small class="hint">Compara os valores registrados em dois meses concluídos.</small>
+                </div>
+              }
+            }
+            <div class="insight-card">
+              <h3>Para onde foi seu dinheiro?</h3>
+              @for (category of report.topCategories; track $index) {
+                <div class="insight-category">
+                  <div class="item-heading"><strong>{{ category.name }}</strong><span>{{ category.amount | currency:'BRL' }}</span></div>
+                  <div class="insight-track"><span [style.background]="categoryColor($index)" [style.width.%]="chartWidth(category.percentage)"></span></div>
+                  <small>{{ category.percentage }}% das despesas registradas</small>
+                </div>
+              } @empty { <p class="empty">Nenhuma despesa registrada neste mês.</p> }
+              @if (report.topCategories.length > 0) { <small class="hint">Até cinco categorias com maior despesa.</small> }
+            </div>
+            <div class="insight-card">
+              <h3>Pequenas conquistas, grandes passos</h3>
+              <p class="hint">Marcos calculados dentro do período exibido. Mudam quando os lançamentos ou o período mudam.</p>
+              @for (achievement of achievementCards; track achievement.id) {
+                <div class="insight-achievement" [class.earned]="report.achievements.includes(achievement.id)">
+                  <span class="achievement-icon" aria-hidden="true">{{ achievement.icon }}</span>
+                  <div><strong>{{ achievement.title }}</strong><small>{{ achievement.description }}</small></div>
+                  <span class="achievement-status">{{ report.achievements.includes(achievement.id) ? 'Conquistado' : 'Em progresso' }}</span>
+                </div>
+              }
+            </div>
+          } @else {
+            <p class="hint">Gráficos, categorias e conquistas ficam ocultos enquanto os valores estiverem ocultos.</p>
+          }
+          <p class="hint">Retrospectiva individual · seus registros confirmados · não compartilhada automaticamente.</p>
+        }
+      </section>
     }
 
     @if (tab === 'account') {
