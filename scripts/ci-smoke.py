@@ -17,9 +17,9 @@ def call(method,path,token=None,body=None,expected=(200,),admin=None):
     assert status in expected, f"{method} {path}: expected {expected}, received {status}"
     return json.loads(data) if data and "json" in ctype else data
 
-def account():
+def account(password=None):
     email=str(uuid.uuid4())+"@example.test"
-    password="DuoTest!"+uuid.uuid4().hex
+    password=password or ("DuoTest!"+uuid.uuid4().hex)
     call("POST","/api/auth/register",body={"name":"CI account","email":email,"password":password},expected=(200,201))
     data=call("POST","/api/auth/login",body={"email":email,"password":password})
     return data["accessToken"],password
@@ -65,7 +65,7 @@ call("POST","/api/account/support/"+one["id"]+"/cancel",b,expected=(404,))
 call("POST","/api/account/support/"+one["id"]+"/cancel",a,expected=(204,))
 print("PASS: accounts, wallet, ownership, budget, alerts, report, XLSX, support idempotency, admin denial and disabled checkout, reminder opt-out and support cancellation")
 # Separate account for financial module regression; no live payments or external services.
-c,_=account()
+c,_=account('Duo'+str(uuid.uuid4().int % 1000).zfill(3))
 cw=call("POST","/api/wallets",c,{"name":"CI planning wallet","type":4,"initialBalance":200,"color":"#173d35"},(201,))["id"]
 bill_req={"requestId":str(uuid.uuid4()),"description":"CI bill","amount":25,"type":2,"categoryId":None,"dueDate":today.isoformat(),"months":2}
 series=call("POST","/api/bills",c,bill_req,(201,))["seriesId"]

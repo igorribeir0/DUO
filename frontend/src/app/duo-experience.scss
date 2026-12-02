@@ -167,3 +167,16 @@ form input:focus,form select:focus,form textarea:focus { background:#fff; }
   .report-table tr { break-inside:avoid; }
   .report-summary { grid-template-columns:repeat(3,minmax(0,1fr)); }
 }
+
+/* Public login: richer presentation without changing authentication. */
+.welcome-feature-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:0 0 20px;position:relative;z-index:1}
+.welcome-feature-grid>div{border:1px solid #ffffff30;background:#ffffff12;border-radius:16px;padding:12px;min-width:0;display:flex;flex-direction:column;gap:6px}
+.welcome-feature-grid strong{font-size:14px;color:#fff;line-height:1.25}
+.welcome-feature-grid small{color:#d6e9df;font-size:12px;line-height:1.4}
+.welcome-symbol{display:grid;place-items:center;width:32px;height:32px;border-radius:10px;background:#d2f1e1;color:#173d35;font-size:20px;font-weight:700}
+.welcome-feature-grid>div:nth-child(2) .welcome-symbol{background:#f6dca5}
+.welcome-feature-grid>div:nth-child(3) .welcome-symbol{background:#f2c9ce}
+.login-benefits{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin:18px 0 8px}
+.login-benefits span{background:#edf5ef;border:1px solid #d7e6dc;border-radius:20px;padding:6px 10px;font-size:11px;color:#24533e;font-weight:600}
+@media(min-width:900px){.welcome-story{background:radial-gradient(ellipse at 100% 0%,#458d70,transparent 62%),radial-gradient(ellipse at 0% 100%,#325f59,transparent 45%),var(--duo-deep)}.welcome-content{margin:24px 0}.welcome-story .welcome-mini{box-shadow:0 16px 32px #0003}.welcome-feature-grid>div{transition:transform .2s ease,background .2s ease}}
+@media(hover:hover) and (prefers-reduced-motion:no-preference){.welcome-feature-grid>div:hover{transform:translateY(-3px);background:#ffffff20}}

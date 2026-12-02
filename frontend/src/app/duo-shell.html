@@ -1214,12 +1214,12 @@
         </header>
         @if (membership(); as access) {
           <div class="plan-trust membership-status">
-            <h3>{{ access.kind === 'courtesy' ? '✦ Seu passe Premium está ativo' : access.kind === 'paid' ? '✦ Sua assinatura está ativa' : access.kind === 'required' ? 'Escolha uma assinatura' : 'Acesso ao piloto' }}</h3>
+            <h3>{{ access.kind === 'courtesy' ? '✦ Seu passe Premium está ativo' : access.kind === 'paid' ? '✦ Sua assinatura está ativa' : access.kind === 'required' ? 'Escolha uma assinatura' : 'Seu acesso ao DUO' }}</h3>
             @if (access.kind === 'courtesy') {
               <p>{{ access.courtesy?.endsAt ? 'Validade até ' + (access.courtesy?.endsAt | date:'dd/MM/yyyy HH:mm') : 'Cortesia sem vencimento definido' }}. Não há cobrança por este passe.</p>
             } @else if (access.kind === 'paid') { <p>Seu acesso foi confirmado pelo provedor de pagamento.</p> }
             @else if (access.kind === 'required') { <p>Seu histórico continua disponível. Para registrar novas operações, ative uma assinatura.</p> }
-            @else { <p>Seu acesso atual faz parte do piloto.</p> }
+            @else { <p>A cobrança ainda não está disponível. Você pode organizar suas finanças enquanto preparamos as assinaturas.</p> }
             @if (access.syncFailed) { <p class="hint">Não foi possível conferir a cobrança. Atualize antes de contratar novamente.</p> }
             @if (access.subscription; as sub) {
               <p><strong>DUO {{ sub.plan === 'couple' ? 'Casal' : 'Individual' }}</strong> · {{ sub.owner ? 'Titular' : 'Segunda vaga' }} · {{ sub.monthlyCents / 100 | currency:'BRL' }}/mês pelo plano.</p>
@@ -1451,10 +1451,10 @@
             <label for="currentPassword">Senha atual</label>
             <input id="currentPassword" name="currentPassword" type="password" [(ngModel)]="currentPassword" autocomplete="current-password" maxlength="128" required>
             <label for="newPassword">Nova senha</label>
-            <input id="newPassword" name="newPassword" type="password" [(ngModel)]="newPassword" autocomplete="new-password" minlength="12" maxlength="128" required>
+            <input id="newPassword" name="newPassword" type="password" [(ngModel)]="newPassword" autocomplete="new-password" minlength="6" maxlength="128" required>
             <label for="confirmNewPassword">Confirme a nova senha</label>
-            <input id="confirmNewPassword" name="confirmNewPassword" type="password" [(ngModel)]="confirmNewPassword" autocomplete="new-password" minlength="12" maxlength="128" required>
-            <p class="hint">Ao alterar sua senha, as sessões anteriores deixam de ser válidas. Use ao menos 12 caracteres, maiúsculas, minúsculas, número e símbolo.</p>
+            <input id="confirmNewPassword" name="confirmNewPassword" type="password" [(ngModel)]="confirmNewPassword" autocomplete="new-password" minlength="6" maxlength="128" required>
+            <p class="hint">Ao alterar sua senha, as sessões anteriores deixam de ser válidas. Use pelo menos 6 caracteres, incluindo uma letra e um número. Prefira uma senha longa e única.</p>
             <button class="primary" [disabled]="loading() || passwordForm.invalid">Alterar senha</button>
           </form>
           <h3>Lembretes por e-mail</h3>
@@ -1490,7 +1490,8 @@
         <div class="welcome-content"><small class="plus-kicker">FINANÇAS COM PROPÓSITO</small><h2>Mais leveza para sua vida.<br>Mais futuro para vocês.</h2><p>Seu dinheiro, seus objetivos e sua história. Tudo em um espaço feito para organizar a vida sem complicação.</p>
           <div class="welcome-visual" aria-hidden="true"><div class="welcome-orbit"></div><div class="welcome-loop loop-one"></div><div class="welcome-loop loop-two"></div><div class="welcome-mini"><span>Seu próximo passo</span><strong>Planejar juntos</strong><div><i></i></div></div></div>
         </div>
-        <div class="welcome-values"><span>✓ Organização</span><span>✓ Privacidade</span><span>✓ A dois ou só você</span></div>
+        <div class="welcome-feature-grid"><div><span class="welcome-symbol">↗</span><strong>Seu dinheiro</strong><small>Receitas, despesas e cartões</small></div><div><span class="welcome-symbol">◎</span><strong>Seus objetivos</strong><small>Metas e planejamento</small></div><div><span class="welcome-symbol">♡</span><strong>Juntos, do seu jeito</strong><small>Finanças compartilhadas</small></div></div>
+        <div class="welcome-values"><span>✓ Contas individuais</span><span>✓ Compartilhamento por escolha</span><span>✓ A dois ou só você</span></div>
       </aside>
 
       <div class="login-card">
@@ -1533,14 +1534,14 @@
             [(ngModel)]="password"
             placeholder="Digite sua senha"
             [attr.autocomplete]="registering ? 'new-password' : 'current-password'"
-            [minlength]="registering ? 12 : 1" maxlength="128"
+            [minlength]="registering ? 6 : 1" maxlength="128"
             required
           />
 
           @if (registering) {
             <label for="repeatPassword">Confirme a senha</label>
-            <input id="repeatPassword" name="repeatPassword" type="password" [(ngModel)]="repeatPassword" autocomplete="new-password" required minlength="12" maxlength="128">
-            <p class="hint">Use ao menos 12 caracteres, incluindo maiúsculas, minúsculas, número e símbolo.</p>
+            <input id="repeatPassword" name="repeatPassword" type="password" [(ngModel)]="repeatPassword" autocomplete="new-password" required minlength="6" maxlength="128">
+            <p class="hint">Use pelo menos 6 caracteres, uma letra e um número.</p>
             @if (authOptions()?.requiresVerification) { <p class="hint">Você precisará confirmar seu e-mail antes de entrar.</p> }
           }
           @if (error()) {
@@ -1560,7 +1561,7 @@
         @if (registering || authOptions()?.registrationAllowed) {
           <button class="secondary switch-auth" [disabled]="loading()" (click)="toggleRegister()">{{ registering ? 'Já tenho uma conta' : 'Criar minha conta' }}</button>
         } @else if (authOptions()) {
-          <p class="hint">Novos cadastros estão temporariamente fechados.</p>
+          <p class="hint">Cadastro temporariamente indisponível. Tente novamente mais tarde.</p>
         } @else {
           <p class="hint">Não foi possível consultar a disponibilidade de cadastro.</p>
           <button class="secondary" [disabled]="loading()" (click)="reloadAccountOptions()">Atualizar disponibilidade</button>
@@ -1575,12 +1576,12 @@
             <input id="actionEmail" name="actionEmail" type="email" [(ngModel)]="email" autocomplete="username" required maxlength="256" [readonly]="accountAction === 'verify' || accountAction === 'reset'">
             @if (accountAction === 'verify' || accountAction === 'reset') {
               <label for="actionPassword">{{ accountAction === 'verify' ? 'Senha usada no cadastro' : 'Nova senha' }}</label>
-              <input id="actionPassword" name="actionPassword" type="password" [(ngModel)]="password" [attr.autocomplete]="accountAction === 'verify' ? 'current-password' : 'new-password'" [minlength]="accountAction === 'reset' ? 12 : 1" maxlength="128" required>
+              <input id="actionPassword" name="actionPassword" type="password" [(ngModel)]="password" [attr.autocomplete]="accountAction === 'verify' ? 'current-password' : 'new-password'" [minlength]="accountAction === 'reset' ? 6 : 1" maxlength="128" required>
             }
             @if (accountAction === 'reset') {
               <label for="resetRepeatPassword">Confirme a nova senha</label>
-              <input id="resetRepeatPassword" name="resetRepeatPassword" type="password" [(ngModel)]="repeatPassword" autocomplete="new-password" minlength="12" maxlength="128" required>
-              <p class="hint">Use 12 caracteres ou mais, incluindo maiúsculas, minúsculas, números e símbolos.</p>
+              <input id="resetRepeatPassword" name="resetRepeatPassword" type="password" [(ngModel)]="repeatPassword" autocomplete="new-password" minlength="6" maxlength="128" required>
+              <p class="hint">Use pelo menos 6 caracteres, uma letra e um número.</p>
             }
             @if (accountAction === 'verify') {
               <p class="hint">Confirme apenas se você criou esta conta. Se não conhece a senha, solicite recuperação em vez de confirmar.</p>
@@ -1593,6 +1594,7 @@
             <button class="secondary switch-auth" [disabled]="loading()" (click)="openAuthAction('forgot')">Solicitar recuperação</button>
           }
         }
+        <div class="login-benefits"><span>✦ Organize seu mês</span><span>♡ Planeje a dois</span><span>◎ Alcance suas metas</span></div>
         <footer>Minha vida. Nossa vida.</footer>
       </div>
 

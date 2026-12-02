@@ -5,6 +5,19 @@ namespace Duo.Tests;
 
 public class AccountSecurityTests
 {
+    [Theory]
+    [InlineData("Abcde1", true)]
+    [InlineData("abcde1", true)]
+    [InlineData("abc12", false)]
+    [InlineData("abcdef", false)]
+    [InlineData("123456", false)]
+    public async Task PasswordPolicyAllowsSimpleAlphanumericPasswords(string password, bool valid)
+    {
+        var validator = new Duo.Infrastructure.DuoPasswordValidator();
+        var result = await validator.ValidateAsync(null!, new Duo.Infrastructure.Identity.ApplicationUser(), password);
+        Assert.Equal(valid, result.Succeeded);
+    }
+
     [Fact]
     public void PasswordStampChangeInvalidatesPreviousSession()
     {

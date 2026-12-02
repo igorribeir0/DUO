@@ -22,7 +22,7 @@ public class VerifyEmailRequest : AccountTokenRequest
 
 public class ResetAccountPasswordRequest : AccountTokenRequest
 {
-    [Required, StringLength(128, MinimumLength = 12)]
+    [Required, StringLength(128, MinimumLength = 6)]
     public string NewPassword { get; set; } = "";
 }
 
@@ -30,7 +30,7 @@ public class ChangeAccountPasswordRequest
 {
     [Required, StringLength(128)]
     public string CurrentPassword { get; set; } = "";
-    [Required, StringLength(128, MinimumLength = 12)]
+    [Required, StringLength(128, MinimumLength = 6)]
     public string NewPassword { get; set; } = "";
 }
 

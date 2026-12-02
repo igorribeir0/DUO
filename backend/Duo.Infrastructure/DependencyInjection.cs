@@ -21,11 +21,11 @@ public static class DependencyInjection
         {
             options.User.RequireUniqueEmail = true;
 
-            options.Password.RequiredLength = 12;
+            options.Password.RequiredLength = 6;
             options.Password.RequireDigit = true;
-            options.Password.RequireUppercase = true;
-            options.Password.RequireLowercase = true;
-            options.Password.RequireNonAlphanumeric = true;
+            options.Password.RequireUppercase = false;
+            options.Password.RequireLowercase = false;
+            options.Password.RequireNonAlphanumeric = false;
 
             options.Lockout.MaxFailedAccessAttempts = 5;
             options.Lockout.DefaultLockoutTimeSpan =
@@ -33,8 +33,19 @@ public static class DependencyInjection
         })
         .AddRoles<IdentityRole<Guid>>()
         .AddEntityFrameworkStores<DuoDbContext>()
-        .AddDefaultTokenProviders();
+        .AddDefaultTokenProviders()
+        .AddPasswordValidator<DuoPasswordValidator>();
 
         return services;
+    }
+}
+
+public sealed class DuoPasswordValidator : IPasswordValidator<ApplicationUser>
+{
+    public Task<IdentityResult> ValidateAsync(UserManager<ApplicationUser> manager, ApplicationUser user, string? password)
+    {
+        if (password is null || password.Length < 6 || !password.Any(char.IsLetter) || !password.Any(char.IsAsciiDigit))
+            return Task.FromResult(IdentityResult.Failed(new IdentityError { Code = "DuoPasswordFormat", Description = "Use pelo menos 6 caracteres, uma letra e um numero." }));
+        return Task.FromResult(IdentityResult.Success);
     }
 }

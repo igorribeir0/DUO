@@ -626,13 +626,17 @@ export class DuoShell {
     this.notice.set('');
   }
 
+  private validNewPassword(value: string): boolean {
+    return value.length >= 6 && /\p{L}/u.test(value) && /[0-9]/.test(value);
+  }
+
   async submitAccountAction(): Promise<void> {
     if (this.loading() || this.accountAction === 'none') return;
     const action = this.accountAction;
     const email = this.email.trim();
     if (!email) return this.invalid('Informe seu e-mail.');
-    if (action === 'reset' && (this.password.length < 12 || this.password !== this.repeatPassword))
-      return this.invalid('Use pelo menos 12 caracteres e confirme a nova senha.');
+    if (action === 'reset' && (!this.validNewPassword(this.password) || this.password !== this.repeatPassword))
+      return this.invalid('Use pelo menos 6 caracteres, uma letra e um número, e confirme a nova senha.');
     if ((action === 'reset' || action === 'verify') && !this.actionToken)
       return this.invalid('Abra um link válido recebido por e-mail.');
     this.loading.set(true);
@@ -665,8 +669,8 @@ export class DuoShell {
 
   async changePassword(): Promise<void> {
     if (this.loading()) return;
-    if (this.newPassword.length < 12 || this.newPassword !== this.confirmNewPassword || !this.currentPassword)
-      return this.invalid('Confira a senha atual e a confirmação da nova senha (mínimo 12 caracteres).');
+    if (!this.validNewPassword(this.newPassword) || this.newPassword !== this.confirmNewPassword || !this.currentPassword)
+      return this.invalid('Confira a senha atual e a nova senha (mínimo 6 caracteres, uma letra e um número).');
     this.loading.set(true);
     this.error.set('');
     this.notice.set('');
@@ -1361,7 +1365,7 @@ export class DuoShell {
   private message(error: unknown): string {
     if (error instanceof HttpErrorResponse) {
       if (error.status === 401) return 'E-mail, senha ou sessão inválida. Entre novamente.';
-      if (error.status === 403) return error.error?.code === 'EMAIL_NOT_VERIFIED' ? 'Confirme seu e-mail para entrar. Você pode reenviar a confirmação.' : error.error?.message === 'Cadastro fechado durante o piloto.' ? 'Cadastro fechado durante o piloto.' : 'Você não tem permissão para esta operação.';
+      if (error.status === 403) return error.error?.code === 'EMAIL_NOT_VERIFIED' ? 'Confirme seu e-mail para entrar. Você pode reenviar a confirmação.' : error.error?.message === 'Cadastro temporariamente indisponivel.' ? 'Cadastro temporariamente indisponivel.' : 'Você não tem permissão para esta operação.';
       if (error.status === 429) return 'Muitas tentativas. Tente novamente em instantes.';
       if (error.status === 0 || error.status >= 500) return 'Não foi possível confirmar a operação. Consulte os dados antes de tentar novamente.';
       const body = error.error;
@@ -1419,6 +1423,7 @@ export class DuoShell {
 
   async register(): Promise<void> {
     if (this.loading() || !this.authOptions()?.registrationAllowed) return;
+    if (!this.validNewPassword(this.password)) return this.invalid('Use pelo menos 6 caracteres, uma letra e um número.');
     if (this.password !== this.repeatPassword) return this.invalid('As senhas precisam ser iguais.');
     this.loading.set(true);
     this.error.set('');

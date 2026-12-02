@@ -53,7 +53,7 @@ public class AuthController : ControllerBase
         // Never expose unverified self-registration in production.
         if (!_email.RegistrationAllowed(environment, request.Email))
         {
-            return StatusCode(403, new { message = "Cadastro fechado durante o piloto." });
+            return StatusCode(403, new { message = "Cadastro temporariamente indisponivel." });
         }
         var email = request.Email.Trim();
         var name = request.Name.Trim();
