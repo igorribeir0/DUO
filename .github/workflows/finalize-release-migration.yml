@@ -1,0 +1,40 @@
+name: Versionar migration validada DUO
+on:
+  push:
+    branches: [release/public-pilot-v1]
+    paths: ['.github/workflows/finalize-release-migration.yml']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: release/public-pilot-v1
+      - uses: actions/download-artifact@v4
+        with:
+          name: duo-release-migration
+          run-id: 46881441666
+          github-token: ${{ github.token }}
+          path: reviewed-migration
+      - name: Validate and version exact reviewed files
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git branch --show-current)" = release/public-pilot-v1
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git diff --quiet 95e5441ea9ade42f0f993ea8a48a541da4d4a16e HEAD -- backend
+          dir=backend/Duo.Infrastructure/Persistence/Migrations
+          for f in 20261202123016_PublicReleaseV1.cs 20261202123016_PublicReleaseV1.Designer.cs DuoDbContextModelSnapshot.cs; do
+            test -s "reviewed-migration/$dir/$f"
+            cp "reviewed-migration/$dir/$f" "$dir/$f"
+            git add "$dir/$f"
+          done
+          git diff --cached --check
+          git config user.name "DUO release automation"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "release: versionar migration PublicReleaseV1 validada na CI"
+          git push origin HEAD:refs/heads/release/public-pilot-v1
