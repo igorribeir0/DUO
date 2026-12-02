@@ -67,6 +67,11 @@
         <span aria-hidden="true">◎</span><div><strong>Minhas metas e nossos sonhos</strong><small>Planeje o futuro, um passo de cada vez.</small></div><span aria-hidden="true">›</span>
       </button>
     }
+    @if (tab === 'home') {
+      <button class="bill-shortcut" type="button" [disabled]="loading()" (click)="selectTab('bills')">
+        <span aria-hidden="true">▦</span><div><strong>Contas e vencimentos</strong><small>Planeje pagamentos e recebimentos.</small></div><span aria-hidden="true">›</span>
+      </button>
+    }
     @if (tab === 'finance' && !panel) {
       <section class="page-heading">
         <h1>Finanças</h1>
@@ -984,6 +989,69 @@
             <small>Página {{ result.page }} · {{ result.total }} metas</small>
             <button class="secondary" [disabled]="loading() || result.page * result.pageSize >= result.total" (click)="changeGoalPage(result.page + 1)">Próxima</button>
           </div>
+        }
+      </section>
+    }
+
+    @if (tab === 'bills') {
+      <section class="section bills-page">
+        <div class="item-heading"><div><small>ORGANIZAÇÃO FINANCEIRA</small><h1>Contas e vencimentos</h1></div><button class="secondary" [disabled]="loading()" (click)="selectTab('home')">Voltar</button></div>
+        <p class="hint">Agende receitas e despesas. O valor só entra no extrato ao confirmar a baixa. O DUO não executa pagamentos bancários.</p>
+        @if (bills(); as calendar) {
+          <div class="bill-month-nav"><button class="secondary" [disabled]="loading() || calendar.month === '1900-01'" (click)="shiftBillsMonth(-1)" aria-label="Mês anterior">‹</button>
+            <strong>{{ billMonthLabel(calendar.month) }}</strong><button class="secondary" [disabled]="loading() || calendar.month === '2100-12'" (click)="shiftBillsMonth(1)" aria-label="Próximo mês">›</button></div>
+          <div class="bill-summary">
+            <div><small>A pagar no mês</small><strong>{{ balanceHidden() ? '••••' : (calendar.payable | currency:'BRL') }}</strong></div>
+            <div><small>A receber no mês</small><strong>{{ balanceHidden() ? '••••' : (calendar.receivable | currency:'BRL') }}</strong></div>
+          </div>
+          @if (calendar.overdueCount > 0) {
+            <div class="bill-overdue"><strong>{{ calendar.overdueCount }} conta(s) vencida(s) em todos os meses</strong>
+            <small>A pagar: {{ balanceHidden() ? '••••' : (calendar.overduePayable | currency:'BRL') }} · A receber: {{ balanceHidden() ? '••••' : (calendar.overdueReceivable | currency:'BRL') }}</small></div>
+          }
+        }
+        <div class="editor bill-editor">
+          <h3>Agendar conta</h3>
+          <form #bf="ngForm" (ngSubmit)="createBill()">
+            <label for="billType">Tipo</label><select id="billType" name="billType" [(ngModel)]="billForm.type" (ngModelChange)="billForm.categoryId = ''"><option [ngValue]="2">A pagar</option><option [ngValue]="1">A receber</option></select>
+            <label for="billDescription">Descrição</label><input id="billDescription" name="billDescription" [(ngModel)]="billForm.description" required minlength="2" maxlength="250" placeholder="Ex.: Internet, salário, aluguel">
+            <label for="billAmount">Valor por vencimento (R$)</label><input id="billAmount" name="billAmount" type="number" min="0.01" max="999999999.99" step="0.01" [(ngModel)]="billForm.amount" required>
+            <label for="billCategory">Categoria (opcional)</label><select id="billCategory" name="billCategory" [(ngModel)]="billForm.categoryId"><option value="">Sem categoria</option>@for (category of categories(); track category.id) {@if (category.type === billForm.type) {<option [value]="category.id">{{ category.name }}</option>}}</select>
+            <label for="billDue">Primeiro vencimento</label><input id="billDue" name="billDue" type="date" [(ngModel)]="billForm.dueDate" required>
+            <label for="billMonths">Quantidade de meses</label><input id="billMonths" name="billMonths" type="number" min="1" max="24" step="1" [(ngModel)]="billForm.months" required>
+            <p class="hint">1 = conta avulsa. De 2 a 24 = vencimentos mensais com o mesmo valor. Datas inexistentes caem no último dia do mês.</p>
+            <button class="primary" [disabled]="bf.invalid || loading() || needsRefresh()">Agendar</button>
+          </form>
+        </div>
+        @if (loading() && !bills()) { <p role="status">Carregando calendário…</p> }
+        @if (bills()) {
+          <div class="item-heading"><h3>Calendário do mês</h3><select aria-label="Filtrar situação" [(ngModel)]="billFilter"><option value="all">Todas</option><option value="pending">Em aberto</option><option value="overdue">Vencidas</option><option value="settled">Baixadas</option><option value="cancelled">Canceladas</option></select></div>
+          @for (group of billGroups; track group.date) {
+            <div class="bill-day"><strong>{{ group.date | date:'dd/MM/yyyy':'UTC' }}</strong></div>
+            @for (bill of group.entries; track bill.id) {
+              <article class="bill-card">
+                <div class="item-heading"><div><small>{{ bill.type === 2 ? 'A pagar' : 'A receber' }}{{ bill.occurrenceCount > 1 ? ' · ' + bill.occurrence + '/' + bill.occurrenceCount : '' }}</small><h3>{{ bill.description }}</h3></div><span class="status" [class.bill-late]="bill.status === 'overdue'">{{ billStatus(bill.status) }}</span></div>
+                <strong>{{ balanceHidden() ? '••••' : (bill.amount | currency:'BRL') }}</strong>
+                @if (bill.settlement) { <small>Baixa registrada em {{ bill.settlement.transactionDate | date:'dd/MM/yyyy':'UTC' }}</small> }
+                <div class="bill-actions">
+                  @if (bill.status === 'pending' || bill.status === 'overdue') {
+                    <button class="secondary" [disabled]="loading() || needsRefresh()" (click)="openBillSettlement(bill)">{{ bill.type === 2 ? 'Confirmar pagamento' : 'Confirmar recebimento' }}</button>
+                    <button class="secondary" [disabled]="loading() || needsRefresh()" (click)="changeBill(bill, 'cancel')">Cancelar conta</button>
+                  }
+                  @if (bill.status === 'settled') { <button class="secondary" [disabled]="loading() || needsRefresh()" (click)="changeBill(bill, 'reverse')">Estornar baixa</button> }
+                </div>
+                @if (billSettlement; as settlement) {
+                  @if (settlement.id === bill.id && (bill.status === 'pending' || bill.status === 'overdue')) {
+                    <form #bs="ngForm" (ngSubmit)="settleBill(bill)">
+                      <label [attr.for]="'billWallet' + bill.id">Carteira</label><select [id]="'billWallet' + bill.id" name="wallet" [(ngModel)]="settlement.walletId" required><option value="">Selecione</option>@for (wallet of dashboard()?.wallets ?? []; track wallet.id) {<option [value]="wallet.id">{{ wallet.name }}</option>}</select>
+                      <label [attr.for]="'billDate' + bill.id">Data efetiva</label><input [id]="'billDate' + bill.id" name="date" type="date" [max]="bills()?.today ?? ''" [(ngModel)]="settlement.date" required>
+                      <button class="primary" [disabled]="bs.invalid || loading() || needsRefresh()">Registrar baixa integral</button>
+                      <button class="secondary" type="button" [disabled]="loading()" (click)="billSettlement = null">Voltar</button>
+                    </form>
+                  }
+                }
+              </article>
+            }
+          } @empty { <p class="empty">Nenhuma conta neste mês com o filtro selecionado.</p> }
         }
       </section>
     }
