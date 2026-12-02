@@ -690,3 +690,33 @@ footer { color: #526a5f; }
 .bill-actions { display:flex; flex-wrap:wrap; gap:8px; }
 .bill-actions button { flex:1 1 130px; }
 .bill-editor { margin:0; }
+
+
+/* Personal space — photos are served only after authenticated requests. */
+.personal-greeting { display:flex; align-items:center; justify-content:space-between; gap:16px; }
+.personal-greeting > div { min-width:0; }
+.avatar-button, .member-avatar { flex:none; width:48px; height:48px; border-radius:50%; overflow:hidden; display:grid; place-items:center; background:#d9eadc; color:#173f35; font-weight:750; border:2px solid rgba(255,255,255,.85); padding:0; }
+.avatar-button { width:58px; height:58px; box-shadow:0 3px 14px #173f3520; cursor:pointer; }
+.avatar-button img, .member-avatar img { display:block; width:100%; height:100%; object-fit:cover; }
+.personalized-couple { position:relative; overflow:hidden; isolation:isolate; min-height:164px; }
+.personalized-couple .couple-copy { position:relative; z-index:1; }
+.personalized-couple .couple-cover { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; z-index:-2; }
+.personalized-couple.has-cover::after { content:""; position:absolute; inset:0; z-index:-1; background:linear-gradient(90deg,rgba(11,34,29,.94),rgba(11,34,29,.66)); pointer-events:none; }
+.personalized-couple.has-cover { color:white; }
+.personalized-couple.has-cover h2, .personalized-couple.has-cover p, .personalized-couple.has-cover small { color:white; }
+.couple-avatars { display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin:12px 0; }
+.couple-avatars .member-avatar { width:40px; height:40px; }
+.couple-avatars .member-avatar + .member-avatar { margin-left:-15px; }
+.together-pill { border-radius:999px; padding:5px 9px; background:#d9eadc; color:#173f35; font-size:.72rem; font-weight:650; }
+.member-list { display:grid; gap:8px; margin:12px 0; }
+.member-row, .profile-hero { display:flex; align-items:center; gap:12px; }
+.profile-hero { padding:12px 0; }
+.profile-avatar { width:76px; height:76px; font-size:1.5rem; }
+.profile-hero p { margin:4px 0 0; }
+.photo-settings { display:grid; gap:10px; margin:12px 0 20px; padding:14px; border:1px solid #dfe8e2; border-radius:16px; background:#f5f8f5; }
+.photo-picker { font-weight:650; color:#173f35; }
+.photo-input { width:100%; max-width:100%; font-size:.86rem; }
+.photo-input::file-selector-button { border:0; border-radius:9px; background:#d9eadc; color:#173f35; font-weight:650; padding:8px 10px; margin-right:8px; }
+.photo-preview { display:block; max-width:100%; object-fit:cover; border-radius:14px; }
+.avatar-preview { width:120px; height:120px; border-radius:50%; }
+.cover-preview { width:100%; height:180px; }
