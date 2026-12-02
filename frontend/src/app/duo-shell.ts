@@ -27,6 +27,16 @@ interface GoalEntry {
   id: string; amount: number; withdrawal: boolean; createdAt: string; mine: boolean;
 }
 interface GoalPage { total: number; page: number; pageSize: number; goals: Goal[]; }
+interface ScheduledBill {
+  id: string; seriesId: string; occurrence: number; occurrenceCount: number;
+  description: string; amount: number; type: number; categoryId: string | null;
+  dueDate: string; updatedAt: string | null; status: 'pending' | 'overdue' | 'settled' | 'cancelled';
+  settlement: { id: string; walletId: string; transactionDate: string } | null;
+}
+interface BillCalendarData {
+  month: string; today: string; payable: number; receivable: number;
+  overduePayable: number; overdueReceivable: number; overdueCount: number; bills: ScheduledBill[];
+}
 interface AuthResponse {
   userId: string;
   name: string;
@@ -195,7 +205,21 @@ export class DuoShell {
   newPassword = '';
   confirmNewPassword = '';
   exportPassword = '';
-  tab: 'home' | 'finance' | 'couple' | 'loans' | 'account' | 'insights' | 'cards' | 'goals' = 'home';
+  tab: 'home' | 'finance' | 'couple' | 'loans' | 'account' | 'insights' | 'cards' | 'goals' | 'bills' = 'home';
+  readonly bills = signal<BillCalendarData | null>(null);
+  billsMonth = '';
+  billFilter: 'all' | 'pending' | 'settled' | 'overdue' | 'cancelled' = 'all';
+  billForm = { description: '', amount: null as number | null, type: 2, categoryId: '', dueDate: '', months: 1 };
+  billSettlement: { id: string; walletId: string; date: string } | null = null;
+  private billRequestId = '';
+  private clearBills(): void {
+    this.bills.set(null);
+    this.billsMonth = '';
+    this.billFilter = 'all';
+    this.billForm = { description: '', amount: null, type: 2, categoryId: '', dueDate: '', months: 1 };
+    this.billSettlement = null;
+    this.billRequestId = '';
+  }
   readonly goals = signal<GoalPage | null>(null);
   readonly goalHistory = signal<{ goalId: string; entries: GoalEntry[] } | null>(null);
   goalPage = 1;
@@ -656,6 +680,78 @@ export class DuoShell {
       goal.archived ? 'Meta reativada.' : 'Meta arquivada.');
   }
 
+  private async refreshBills(session: number): Promise<void> {
+    this.bills.set(null);
+    const data = await firstValueFrom(this.http.get<BillCalendarData>('/api/bills' +
+      (this.billsMonth ? '?month=' + encodeURIComponent(this.billsMonth) : ''), this.authHeaders()));
+    if (session === this.session && this.tab === 'bills') {
+      this.bills.set(data);
+      this.billsMonth = data.month;
+      if (!this.billForm.dueDate) this.billForm.dueDate = data.today;
+    }
+  }
+  billMonthLabel(value: string): string {
+    const [year, month] = value.split('-');
+    const names = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
+    return (names[Number(month) - 1] ?? month) + ' de ' + year;
+  }
+  shiftBillsMonth(direction: number): void {
+    if (this.loading() || !this.billsMonth || ![-1, 1].includes(direction)) return;
+    const [year, month] = this.billsMonth.split('-').map(Number);
+    const next = year * 12 + month - 1 + direction;
+    const value = Math.floor(next / 12) + '-' + String(next % 12 + 1).padStart(2, '0');
+    if (value < '1900-01' || value > '2100-12') return;
+    this.billsMonth = value;
+    this.billSettlement = null;
+    void this.reload();
+  }
+  get billGroups(): { date: string; entries: ScheduledBill[] }[] {
+    const groups = new Map<string, ScheduledBill[]>();
+    for (const bill of this.bills()?.bills ?? []) {
+      if (this.billFilter !== 'all' && (this.billFilter === 'pending'
+        ? !['pending', 'overdue'].includes(bill.status) : bill.status !== this.billFilter)) continue;
+      const entries = groups.get(bill.dueDate) ?? [];
+      entries.push(bill);
+      groups.set(bill.dueDate, entries);
+    }
+    return [...groups].map(([date, entries]) => ({ date, entries }));
+  }
+  billStatus(status: ScheduledBill['status']): string {
+    return { pending: 'Pendente', overdue: 'Vencida', settled: 'Baixada', cancelled: 'Cancelada' }[status];
+  }
+  createBill(): void {
+    const form = this.billForm;
+    if (form.description.trim().length < 2 || !this.validAmount(form.amount) || !form.dueDate ||
+      !Number.isInteger(form.months) || form.months < 1 || form.months > 24) return this.invalid('Informe os dados da conta.');
+    if (!window.confirm(form.months > 1 ? 'Criar ' + form.months + ' vencimentos mensais?' : 'Criar este vencimento?')) return;
+    this.billRequestId ||= crypto.randomUUID();
+    void this.mutate(() => this.post('bills', { requestId: this.billRequestId, description: form.description.trim(),
+      amount: form.amount, type: form.type, categoryId: form.categoryId || null, dueDate: form.dueDate, months: form.months }),
+      'Conta registrada no calendário.', () => {
+        this.billsMonth = form.dueDate.slice(0, 7);
+        this.billForm = { description: '', amount: null, type: 2, categoryId: '', dueDate: '', months: 1 };
+        this.billRequestId = '';
+      });
+  }
+  openBillSettlement(bill: ScheduledBill): void {
+    if (this.loading() || this.needsRefresh() || !['pending', 'overdue'].includes(bill.status)) return;
+    const wallet = this.dashboard()?.wallets[0];
+    this.billSettlement = { id: bill.id, walletId: wallet?.id ?? '', date: this.bills()?.today ?? '' };
+  }
+  settleBill(bill: ScheduledBill): void {
+    const form = this.billSettlement;
+    if (!form || form.id !== bill.id || !form.walletId || !form.date) return this.invalid('Escolha a carteira e a data efetiva.');
+    if (!window.confirm('Registrar a baixa integral? Isso altera o saldo da carteira.')) return;
+    void this.mutate(() => this.post('bills/' + bill.id + '/settle', {
+      walletId: form.walletId, date: form.date, expectedUpdatedAt: bill.updatedAt
+    }), 'Baixa registrada no extrato.', () => { this.billSettlement = null; });
+  }
+  changeBill(bill: ScheduledBill, action: 'reverse' | 'cancel'): void {
+    if (!window.confirm(action === 'reverse' ? 'Estornar a baixa e reabrir esta conta? O saldo será atualizado.' : 'Cancelar este vencimento? Outros meses da série não serão alterados.')) return;
+    void this.mutate(() => this.post('bills/' + bill.id + '/' + action, { expectedUpdatedAt: bill.updatedAt }),
+      action === 'reverse' ? 'Baixa estornada.' : 'Conta cancelada.', () => { this.billSettlement = null; });
+  }
+
   private authHeaders() {
     return { headers: new HttpHeaders({ Authorization: 'Bearer ' + this.accessToken }) };
   }
@@ -700,6 +796,7 @@ export class DuoShell {
     if (this.tab === 'insights') await this.refreshInsights(session);
     if (this.tab === 'cards') await this.refreshCards(session);
     if (this.tab === 'goals') await this.refreshGoals(session);
+    if (this.tab === 'bills') await this.refreshBills(session);
     if (session !== this.session) return;
     this.needsRefresh.set(false);
     if (this.tab === 'couple' && couple.isLinked) {
@@ -838,6 +935,7 @@ export class DuoShell {
     this.exportPassword = '';
     this.userName.set('');
     this.dashboard.set(null);
+    this.clearBills();
     this.clearGoals();
     this.creditCards.set([]);
     this.cardPurchases.set([]);
@@ -939,6 +1037,7 @@ export class DuoShell {
     this.insightsMessage.set('');
     if (tab === 'insights') this.insightsMonth = '';
     this.clearGoals();
+    this.clearBills();
     this.tab = tab;
     window.scrollTo({ top: 0, behavior: 'auto' });
     this.panel = '';
@@ -952,7 +1051,7 @@ export class DuoShell {
     this.newPassword = '';
     this.confirmNewPassword = '';
     this.exportPassword = '';
-    if (tab === 'couple' || tab === 'insights' || tab === 'cards' || tab === 'goals') void this.reload();
+    if (tab === 'couple' || tab === 'insights' || tab === 'cards' || tab === 'goals' || tab === 'bills') void this.reload();
   }
 
   openPanel(panel: typeof this.panel, type = 2): void {
