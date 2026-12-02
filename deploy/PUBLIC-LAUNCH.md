@@ -4,7 +4,7 @@
 - Produção online com domínio e HTTPS, cadastro piloto restrito.
 - Cadastro, confirmação, login e recuperação validados pelo proprietário.
 - PR #21 e #22 na main.
-- Retrospectiva financeira do PR #17 integrada nesta branch para validação.
+- Retrospectiva financeira (#17), cartões (#14), metas (#19), contas e recorrências (#20), e personalização (#15) integradas nesta branch para validação conjunta.
 - Nenhuma migration aplicada em produção nesta etapa.
 
 ## Bloqueadores
@@ -12,8 +12,7 @@
   porque o workspace não é Pro. Não houve upgrade.
 - Antes de abrir o cadastro público, criar backup externo protegido e testar
   restauração isolada de banco e chaves de proteção de dados.
-- Consolidar PRs #14 (cartões), #15 (personalização), #19 (metas) e #20 (contas),
-  reconciliando modelos EF, exportação, dashboard, shell e migrations.
+- Validar a integração dos módulos acima, revisar a migration única e snapshot EF gerados pela CI em banco descartável. Não aplicar migration em produção sem revisão.
 - PR #16 é administração exclusivamente local, não administração pública.
 - Validar titular do serviço, canal de suporte real, política de privacidade,
   termos de uso, exclusão de conta e resposta a incidentes.
@@ -48,6 +47,15 @@ O dump não inclui arquivos do volume /data. Faça cópia protegida das chaves e
 em ambiente isolado, sem expor tokens ou material criptográfico. O volume
 persistente não substitui backup. Não use endpoint HTTP público para exportar
 chaves. Não há backup confirmado até testar a restauração de ambos.
+
+## CI da release
+
+A workflow .github/workflows/release-validation.yml executa build backend, testes .NET,
+build Angular, geração de migration e atualização de PostgreSQL descartável.
+Baixar e revisar o artefato duo-release-migration; incluir os arquivos EF no Git
+antes de qualquer publicação que dependa deles. Não usa credenciais de produção.
+Para fotos, ativar Duo__PhotoDirectory=/data/photos somente com a nova imagem
+validada e volume privado disponível; testar upload, remoção e isolamento.
 
 ## Sequência
 1. Validar backup/restauração.
