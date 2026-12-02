@@ -19,9 +19,31 @@ public sealed class AccountEmail(HttpClient http, IConfiguration config, ILogger
 
     public bool RequiresVerification => config.GetValue<bool>("Duo:RequireVerifiedEmail");
 
+    private string? PilotEmail
+    {
+        get
+        {
+            var email = config["Duo:RegistrationPilotEmail"]?.Trim();
+            return !string.IsNullOrWhiteSpace(email) &&
+                System.Net.Mail.MailAddress.TryCreate(email, out var parsed) &&
+                string.Equals(parsed.Address, email, StringComparison.OrdinalIgnoreCase)
+                ? email : null;
+        }
+    }
+
     public bool RegistrationAllowed(IWebHostEnvironment env) =>
+        PublicRegistrationAllowed(env) ||
+        (RequiresVerification && Ready && PilotEmail != null);
+
+    private bool PublicRegistrationAllowed(IWebHostEnvironment env) =>
         config.GetValue("Duo:AllowRegistration", env.IsDevelopment()) &&
         (env.IsDevelopment() && !RequiresVerification || RequiresVerification && Ready);
+
+    // Do not expose the configured pilot address in public options.
+    public bool RegistrationAllowed(IWebHostEnvironment env, string email) =>
+        PublicRegistrationAllowed(env) ||
+        (RequiresVerification && Ready && PilotEmail is { } pilot &&
+            string.Equals(pilot, email.Trim(), StringComparison.OrdinalIgnoreCase));
 
     public async Task<bool> SendAsync(string email, string token, bool reset, CancellationToken ct = default)
     {
