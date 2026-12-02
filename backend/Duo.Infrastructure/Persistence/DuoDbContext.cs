@@ -49,6 +49,8 @@ public class DuoDbContext
 
     public DbSet<CourtesyPass> CourtesyPasses => Set<CourtesyPass>();
 
+    public DbSet<PaidMembership> PaidMemberships => Set<PaidMembership>();
+
     protected override void OnModelCreating(
         ModelBuilder builder)
     {
@@ -133,6 +135,26 @@ public class DuoDbContext
             entity.HasIndex(x => new { x.UserId, x.DueDate });
             entity.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne<Category>().WithMany().HasForeignKey(x => x.CategoryId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<PaidMembership>(entity =>
+        {
+            entity.ToTable("PaidMemberships");
+            entity.Property(x => x.Plan).HasMaxLength(16).IsRequired();
+            entity.Property(x => x.Status).HasMaxLength(32).IsRequired();
+            entity.Property(x => x.PriceId).HasMaxLength(128).IsRequired();
+            entity.Property(x => x.CheckoutSessionId).HasMaxLength(128);
+            entity.Property(x => x.StripeSubscriptionId).HasMaxLength(128);
+            entity.Property(x => x.StripeCustomerId).HasMaxLength(128);
+            entity.Property(x => x.InviteHash).HasMaxLength(64);
+            entity.Property(x => x.UpdatedAt).IsConcurrencyToken();
+            entity.HasIndex(x => x.OwnerUserId).IsUnique().HasFilter("\"Open\" = TRUE");
+            entity.HasIndex(x => x.PartnerUserId).IsUnique().HasFilter("\"Open\" = TRUE AND \"PartnerUserId\" IS NOT NULL");
+            entity.HasIndex(x => x.CheckoutSessionId).IsUnique();
+            entity.HasIndex(x => x.StripeSubscriptionId).IsUnique();
+            entity.HasIndex(x => x.InviteHash).IsUnique();
+            entity.HasOne<User>().WithMany().HasForeignKey(x => x.OwnerUserId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<User>().WithMany().HasForeignKey(x => x.PartnerUserId).OnDelete(DeleteBehavior.Restrict);
         });
 
         builder.Entity<CourtesyPass>(entity =>
