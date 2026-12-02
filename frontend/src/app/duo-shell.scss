@@ -646,3 +646,23 @@ footer { color: #526a5f; }
 .achievement-status { font-size:11px; font-weight:700; flex:none; }
 @media (max-width:420px) { .insight-card { padding:14px; } .insight-achievement { flex-wrap:wrap; } .achievement-status { margin-left:46px; } }
 @media (prefers-reduced-motion:reduce) { .insight-track span { transition:none; } }
+
+
+/* Goal planner */
+.goal-shortcut { display:flex; align-items:center; gap:12px; background:#e5f0e7; color:#173f35; border-radius:18px; padding:16px; text-align:left; width:100%; margin:16px 0; }
+.goal-shortcut div { flex:1; min-width:0; }
+.goal-shortcut span { font-size:26px; }
+.goal-shortcut small,.goal-shortcut strong { display:block; }
+.goal-shortcut small { margin-top:4px; font-weight:500; color:#527264; }
+.goals-page { display:grid; gap:14px; }
+.goals-page h1 { color:#173f35; font-size:clamp(22px,5vw,30px); margin:6px 0; }
+.goals-page .item-heading { flex-wrap:wrap; align-items:center; overflow-wrap:anywhere; }
+.goal-card { display:grid; gap:12px; background:white; border:1px solid #e1ebe3; border-radius:22px; padding:18px; }
+.goal-card h3 { margin:6px 0; color:#173f35; }
+.goal-card small { color:#60766b; }
+.goal-card .progress { height:12px; }
+.goal-actions { display:flex; flex-wrap:wrap; gap:8px; }
+.goal-actions button { flex:1 1 110px; }
+.goal-checkbox { display:flex; gap:8px; align-items:center; }
+.goal-checkbox input { width:18px; height:18px; margin:0; }
+.goal-editor { margin:0; }
