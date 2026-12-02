@@ -196,7 +196,7 @@ interface Loan {
   standalone: true,
   imports: [FormsModule, CurrencyPipe, DatePipe],
   templateUrl: './duo-shell.html',
-  styleUrl: './duo-shell.scss'
+  styleUrls: ['./duo-shell.scss', './duo-experience.scss']
 })
 export class DuoShell {
   private readonly http = inject(HttpClient);
@@ -219,7 +219,7 @@ export class DuoShell {
   newPassword = '';
   confirmNewPassword = '';
   exportPassword = '';
-  tab: 'home' | 'finance' | 'couple' | 'loans' | 'account' | 'insights' | 'cards' | 'goals' | 'bills' = 'home';
+  tab: 'home' | 'finance' | 'couple' | 'loans' | 'account' | 'insights' | 'cards' | 'goals' | 'bills' | 'plus' = 'home';
   readonly bills = signal<BillCalendarData | null>(null);
   billsMonth = '';
   billFilter: 'all' | 'pending' | 'settled' | 'overdue' | 'cancelled' = 'all';
@@ -305,6 +305,12 @@ export class DuoShell {
 
   readonly balanceHidden = signal(false);
   readonly userName = signal('');
+
+  // Presentation only: monthly cash-flow ratio; no synthetic financial data.
+  cashflowShare(income: number, expenses: number): number {
+    const total = income + expenses;
+    return total > 0 ? this.chartWidth(income / total * 100) : 0;
+  }
 
   toggleBalance(): void {
     this.balanceHidden.update(value => !value);
