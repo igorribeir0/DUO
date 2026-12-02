@@ -64,6 +64,47 @@ call("PUT","/api/account/reminders",a,{"enabled":False},(204,))
 call("POST","/api/account/support/"+one["id"]+"/cancel",b,expected=(404,))
 call("POST","/api/account/support/"+one["id"]+"/cancel",a,expected=(204,))
 print("PASS: accounts, wallet, ownership, budget, alerts, report, XLSX, support idempotency, admin denial and disabled checkout, reminder opt-out and support cancellation")
+# Separate account for financial module regression; no live payments or external services.
+c,_=account()
+cw=call("POST","/api/wallets",c,{"name":"CI planning wallet","type":4,"initialBalance":200,"color":"#173d35"},(201,))["id"]
+bill_req={"requestId":str(uuid.uuid4()),"description":"CI bill","amount":25,"type":2,"categoryId":None,"dueDate":today.isoformat(),"months":2}
+series=call("POST","/api/bills",c,bill_req,(201,))["seriesId"]
+assert call("POST","/api/bills",c,bill_req)["seriesId"]==series
+bill=next(x for x in call("GET","/api/bills?month="+month,c)["bills"] if x["seriesId"]==series)
+assert not call("GET","/api/bills?month="+month,b)["bills"]
+bill_path="/api/bills/"+bill["id"]
+settle={"walletId":cw,"date":today.isoformat(),"expectedUpdatedAt":bill["updatedAt"]}
+call("POST",bill_path+"/settle",b,settle,(404,))
+call("POST",bill_path+"/settle",c,settle)
+call("POST",bill_path+"/settle",c,settle,(409,))
+assert call("GET","/api/reports?month="+month,c)["expenses"]==25
+bill=next(x for x in call("GET","/api/bills?month="+month,c)["bills"] if x["seriesId"]==series)
+call("POST",bill_path+"/reverse",c,{"expectedUpdatedAt":bill["updatedAt"]})
+assert call("GET","/api/reports?month="+month,c)["expenses"]==0
+goal_req={"requestId":str(uuid.uuid4()),"title":"CI goal","target":100,"dueDate":None,"coupleId":None}
+gid=call("POST","/api/goals",c,goal_req,(201,))["id"]
+assert call("POST","/api/goals",c,goal_req)["id"]==gid
+assert not call("GET","/api/goals",b)["goals"]
+contribution={"requestId":str(uuid.uuid4()),"amount":30,"withdrawal":False}
+call("POST","/api/goals/"+gid+"/contributions",b,contribution,(404,))
+event=call("POST","/api/goals/"+gid+"/contributions",c,contribution)
+assert call("POST","/api/goals/"+gid+"/contributions",c,contribution)["id"]==event["id"]
+assert call("GET","/api/goals",c)["goals"][0]["saved"]==30
+card=call("POST","/api/cards",c,{"requestId":str(uuid.uuid4()),"name":"CI card","creditLimit":500,"dueDay":15},(201,))["id"]
+purchase={"requestId":str(uuid.uuid4()),"description":"CI installment","amount":100,"installments":3,"purchaseDate":today.isoformat(),"firstBillMonth":month+"-01"}
+card_path="/api/cards/"+card
+call("POST",card_path+"/purchases",b,purchase,(404,))
+call("POST",card_path+"/purchases",c,purchase,(201,))
+call("POST",card_path+"/purchases",c,purchase,(409,))
+assert not call("GET","/api/cards",b)
+card_data=call("GET","/api/cards",c)[0]
+assert card_data["outstanding"]==100 and card_data["available"]==400
+assert len(card_data["bills"])==3
+assert round(sum(x["amount"] for x in card_data["bills"]),2)==100
+assert call("GET","/api/insights?month="+month,c)["focus"]["expenses"]==0
+assert call("GET","/api/insights?month="+month,a)["focus"]["expenses"]==80
+assert call("GET","/api/insights?month="+month,b)["focus"]["expenses"]==0
+print("PASS: bill settlement/reversal, ownership, goal idempotency, card installments and insights isolation")
 # Separate local server for owner-only operations. Credentials are ephemeral test fixtures.
 owner=call("GET","/api/auth/me",b)["userId"]
 target=call("GET","/api/auth/me",a)["userId"]
