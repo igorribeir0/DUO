@@ -666,3 +666,27 @@ footer { color: #526a5f; }
 .goal-checkbox { display:flex; gap:8px; align-items:center; }
 .goal-checkbox input { width:18px; height:18px; margin:0; }
 .goal-editor { margin:0; }
+
+
+/* Accounts payable, receivable and calendar */
+.bill-shortcut { display:flex; align-items:center; gap:12px; background:#e5f0e7; color:#173f35; border-radius:18px; padding:16px; text-align:left; width:100%; margin:16px 0; }
+.bill-shortcut div { flex:1; min-width:0; }
+.bill-shortcut span { font-size:26px; }
+.bill-shortcut small,.bill-shortcut strong { display:block; }
+.bill-shortcut small { margin-top:4px; font-weight:500; color:#527264; }
+.bills-page { display:grid; gap:14px; }
+.bills-page h1 { color:#173f35; font-size:clamp(22px,5vw,30px); margin:6px 0; }
+.bills-page .item-heading { flex-wrap:wrap; align-items:center; overflow-wrap:anywhere; }
+.bill-month-nav { display:flex; justify-content:space-between; align-items:center; gap:10px; }
+.bill-summary { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+.bill-summary div { display:grid; gap:8px; padding:16px; background:#edf4ee; border-radius:16px; min-width:0; overflow-wrap:anywhere; }
+.bill-summary strong { font-size:clamp(15px,4vw,22px); color:#173f35; }
+.bill-overdue { display:grid; gap:6px; padding:14px; border:1px solid #ecd5bc; border-radius:16px; color:#805023; background:#fff8ef; }
+.bill-card { display:grid; gap:10px; background:white; border:1px solid #e1ebe3; border-radius:18px; padding:16px; }
+.bill-card h3 { margin:5px 0; color:#173f35; }
+.bill-card small { color:#60766b; }
+.bill-day { color:#527264; padding:8px 0 0; }
+.bill-late { color:#93561f; background:#fff0dc; }
+.bill-actions { display:flex; flex-wrap:wrap; gap:8px; }
+.bill-actions button { flex:1 1 130px; }
+.bill-editor { margin:0; }
