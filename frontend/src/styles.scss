@@ -1,24 +1,33 @@
-* {
-  box-sizing: border-box;
+/* DUO design tokens: semantic color, accessible contrast, no remote font requests. */
+:root {
+  --duo-forest:#173d35;
+  --duo-deep:#102e28;
+  --duo-action:#205c49;
+  --duo-mint:#bce9d4;
+  --duo-mint-soft:#e6f4eb;
+  --duo-gold:#e5b75d;
+  --duo-gold-soft:#fff3da;
+  --duo-ink:#1e2a27;
+  --duo-muted:#52685e;
+  --duo-line:#dce7e1;
+  --duo-bg:#f4f7f4;
+  --duo-paper:#fff;
+  --duo-income:#176448;
+  --duo-expense:#a33838;
+  --duo-info:#365e91;
+  --duo-shadow:0 12px 34px #173d350b;
+  --duo-radius:22px;
 }
-
+* { box-sizing:border-box; }
 body {
-  margin: 0;
-  background: #f3f6f3;
-  color: #203a30;
-  font-family: -apple-system, BlinkMacSystemFont,
-    "Segoe UI", sans-serif;
-  -webkit-font-smoothing: antialiased;
+  margin:0;
+  color:var(--duo-ink);
+  background:var(--duo-bg);
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  -webkit-font-smoothing:antialiased;
 }
-
-button,
-input {
-  font-family: inherit;
+button,input,select,textarea { font-family:inherit; }
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible,a:focus-visible {
+  outline:3px solid #367d62; outline-offset:3px;
 }
-
-button:focus-visible,
-input:focus-visible,
-summary:focus-visible {
-  outline: 3px solid #66b995;
-  outline-offset: 3px;
-}
+::selection { background:var(--duo-mint); color:var(--duo-deep); }
