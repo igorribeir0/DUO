@@ -24,6 +24,11 @@
     @if (notice()) { <p class="notice" role="status">{{ notice() }}</p> }
     @if (error()) { <p class="error feedback" role="alert">{{ error() }}</p> }
 
+    @if (membership(); as access) {
+      @if (access.requiresSubscription && !access.canUse && tab !== 'plus') {
+        <div class="plus-banner" role="status"><div><small class="plus-kicker">ACESSO PENDENTE</small><h3>Ative sua assinatura</h3><p>Seu histórico continua disponível. Ative uma assinatura ou passe de cortesia para registrar novas operações.</p></div><button [disabled]="loading()" (click)="selectTab('plus')">Ver planos</button></div>
+      }
+    }
     @if (needsRefresh()) {
       <p class="error">Atualize os dados e confira o histórico antes de realizar outra operação.</p>
     }
@@ -1124,14 +1129,34 @@
           <span class="plus-kicker">✦ ASSINATURAS DUO</span>
           <h1>O futuro que vocês imaginam, começa hoje.</h1>
           <p>Uma experiência completa de organização financeira. Escolha uma assinatura para você ou economize com duas contas no combo Casal.</p>
-          <span class="plan-stage">Assinaturas em preparação · cobrança ainda indisponível</span>
+          <span class="plan-stage">{{ planQuotes()?.checkoutAvailable ? 'Assinaturas mensais · cancelamento no portal' : 'Assinaturas em preparação · cobrança ainda indisponível' }}</span>
         </header>
         @if (membership(); as access) {
           <div class="plan-trust membership-status">
-            <h3>{{ access.kind === 'courtesy' ? '✦ Seu passe Premium está ativo' : 'Acesso ao piloto' }}</h3>
+            <h3>{{ access.kind === 'courtesy' ? '✦ Seu passe Premium está ativo' : access.kind === 'paid' ? '✦ Sua assinatura está ativa' : access.kind === 'required' ? 'Escolha uma assinatura' : 'Acesso ao piloto' }}</h3>
             @if (access.kind === 'courtesy') {
               <p>{{ access.courtesy?.endsAt ? 'Validade até ' + (access.courtesy?.endsAt | date:'dd/MM/yyyy HH:mm') : 'Cortesia sem vencimento definido' }}. Não há cobrança por este passe.</p>
-            } @else { <p>Seu acesso atual faz parte do piloto. Nenhuma assinatura foi contratada.</p> }
+            } @else if (access.kind === 'paid') { <p>Seu acesso foi confirmado pelo provedor de pagamento.</p> }
+            @else if (access.kind === 'required') { <p>Seu histórico continua disponível. Para registrar novas operações, ative uma assinatura.</p> }
+            @else { <p>Seu acesso atual faz parte do piloto.</p> }
+            @if (access.syncFailed) { <p class="hint">Não foi possível conferir a cobrança. Atualize antes de contratar novamente.</p> }
+            @if (access.subscription; as sub) {
+              <p><strong>DUO {{ sub.plan === 'couple' ? 'Casal' : 'Individual' }}</strong> · {{ sub.owner ? 'Titular' : 'Segunda vaga' }} · {{ sub.monthlyCents / 100 | currency:'BRL' }}/mês pelo plano.</p>
+              @if (sub.paidUntil) { <p>Período pago até {{ sub.paidUntil | date:'dd/MM/yyyy' }}.</p> }
+              @if (sub.canManage) { <button type="button" class="secondary" [disabled]="billingBusy() || loading()" (click)="openBillingPortal()">Gerenciar cobrança e cancelamento</button> }
+              @if (sub.canInvite) { <button type="button" class="primary" [disabled]="billingBusy() || loading()" (click)="inviteBillingSeat()">Criar convite para segunda conta</button> }
+              @if (sub.partnerAssigned && sub.plan === 'couple') { <button type="button" class="secondary" [disabled]="billingBusy() || loading()" (click)="leaveBillingSeat()">Desvincular segunda vaga</button> }
+              @if (billingInvite(); as invitation) {
+                <label for="billingInviteCode">Código privado da segunda vaga</label><textarea id="billingInviteCode" [value]="invitation.code" readonly rows="3"></textarea>
+                <p class="hint">Compartilhe somente com a pessoa escolhida. Expira em {{ invitation.expiresAt | date:'dd/MM/yyyy HH:mm' }}. Isso não vincula finanças automaticamente.</p>
+              }
+            } @else {
+              <details class="optional-fields"><summary>Recebeu convite do combo Casal?</summary>
+                <form (ngSubmit)="acceptBillingSeat()"><label for="billingSeatCode">Código do convite</label><input id="billingSeatCode" name="billingSeatCode" [(ngModel)]="billingSeatCode" maxlength="64" autocomplete="off" required>
+                <button type="submit" class="secondary" [disabled]="billingBusy() || loading() || billingSeatCode.trim().length !== 64">Aceitar segunda vaga</button></form>
+              </details>
+            }
+            <button type="button" class="text-action" [disabled]="billingBusy() || loading()" (click)="reload()">Atualizar situação do plano</button>
           </div>
         }
         <div class="plan-comparison">
@@ -1144,6 +1169,11 @@
             } @else { <p class="plan-disclaimer">Valores indisponíveis no momento</p> }
             <p>Tenha clareza sobre suas finanças, no seu ritmo.</p>
             <ul><li>Uma conta com acesso completo aos recursos disponíveis</li><li>Carteiras, receitas, despesas e cartões</li><li>Metas, vencimentos e evolução financeira</li><li>Seus dados sob seu controle</li></ul>
+            @if (membership(); as access) {
+              @if (planQuotes()?.checkoutAvailable && access.kind !== 'courtesy' && !access.syncFailed && (!access.subscription || (access.subscription.canResume && access.subscription.plan === 'individual'))) {
+                <button class="primary" type="button" [disabled]="billingBusy() || loading()" (click)="openCheckout('individual')">{{ access.subscription ? 'Retomar pagamento' : 'Assinar Individual' }}</button>
+              }
+            }
           </article>
           <article class="plan-card plan-plus">
             <small class="eyebrow">COMBO COM DESCONTO · 2 CONTAS</small><h2>DUO Casal <span aria-hidden="true">✦</span></h2>
@@ -1155,9 +1185,14 @@
             } @else { <p class="plan-disclaimer">Valores indisponíveis no momento</p> }
             <p>Dois acessos completos, uma contratação com desconto.</p>
             <ul><li>Duas contas e credenciais independentes</li><li>Todos os recursos individuais para cada pessoa</li><li>Organização e metas compartilhadas</li><li>Privacidade: cada um escolhe o que compartilha</li></ul>
+            @if (membership(); as access) {
+              @if (planQuotes()?.checkoutAvailable && access.kind !== 'courtesy' && !access.syncFailed && (!access.subscription || (access.subscription.canResume && access.subscription.plan === 'couple'))) {
+                <button class="primary" type="button" [disabled]="billingBusy() || loading()" (click)="openCheckout('couple')">{{ access.subscription ? 'Retomar pagamento' : 'Assinar Casal' }}</button>
+              }
+            }
           </article>
         </div>
-        <div class="plan-trust"><h3>Sem surpresas.</h3><p>Os planos serão pagos. Não existe plano gratuito permanente. A contratação, os pagamentos e as regras de renovação ainda estão em desenvolvimento. Nenhuma cobrança será realizada nesta versão. Segurança e exportação de dados pessoais não dependem de assinatura.</p></div>
+        <div class="plan-trust"><h3>Sem surpresas.</h3><p>Não existe plano gratuito permanente. {{ planQuotes()?.checkoutAvailable ? 'Confira o valor, a recorrência mensal e as condições na página de pagamento antes de contratar. A gestão da cobrança é feita pelo titular.' : 'A contratação ainda não está disponível neste ambiente.' }} Segurança e exportação de dados pessoais não dependem de assinatura.</p></div>
       </section>
     }
 
