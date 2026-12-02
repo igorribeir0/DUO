@@ -23,4 +23,4 @@ A suíte inclui testes de catálogo e HTTP. O workflow CI roda os testes, valida
 
 ## Planos demonstrativos
 
-A área de planos contém quatro cartões: mensal, semestral, anual e configuração assistida (taxa única). Os valores são indefinidos; todos os botões de pagamento permanecem desabilitados. Layout responsivo com 4, 2 ou 1 coluna(s).
+A área de planos contém quatro cartões: mensal, semestral, anual e configuração assistida (taxa única). Valores previstos: mensal R$ 47,90; semestral R$ 497,00; anual R$ 897,00; configuração assistida R$ 39,90. Todos os botões de pagamento permanecem desabilitados. Não se anunciam descontos nos planos longos. Layout responsivo com 4, 2 ou 1 coluna(s).

@@ -16,3 +16,5 @@ test('head and unknown routes',async()=>{const res=await fetch(base,{method:'HEA
 test('preview is not intended for indexing',async()=>{assert.match(await(await fetch(base+'/robots.txt')).text(),/Disallow: \//);assert.match(await(await fetch(base)).text(),/noindex,nofollow/);});
 
 test('pricing preview has four plans and no enabled purchase',async()=>{const html=await(await fetch(base)).text();assert.match(html,/id="planos"/);for(const label of ['ASSINATURA MENSAL','ASSINATURA SEMESTRAL','ASSINATURA ANUAL','taxa única'])assert.ok(html.includes(label));assert.equal((html.match(/class="plan-cta" disabled/g)||[]).length,4);});
+
+test('pricing displays agreed preview values',async()=>{const html=await(await fetch(base)).text();for(const amount of ['47,90','497,00','897,00','39,90'])assert.ok(html.includes('R$ '+amount));assert.ok(!html.includes('RECOMENDADO'));});
