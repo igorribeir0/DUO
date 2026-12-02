@@ -32,3 +32,7 @@ CSP restritiva, bloqueio de framing, Permissions-Policy, CORP, COOP, no-referrer
 ## Registro interno de nomenclatura
 
 Nome solicitado para o serviço esportivo proposto: **Tips Exclusivas de Apostas Esportivas**. Trata-se de uma denominação de planejamento, não de um produto disponível. Não incluir na oferta comercial, publicidade ou checkout enquanto não houver confirmação jurídica de permissibilidade.
+
+## Navegação e acessibilidade
+
+Menu responsivo com abertura por botão, fechamento via Escape e links para todas as seções. Contagem de resultados e limpeza de filtros. A navegação e os controles interativos ainda exigem validação em navegador real; a suíte HTTP verifica a presença do markup.

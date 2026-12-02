@@ -23,3 +23,5 @@ test('security headers deny framing and unnecessary permissions',async()=>{const
 test('configuration and repository files are not served',async()=>{for(const path of ['/.env','/.git/config','/server.mjs','/README.md','/Dockerfile','/catalog.test.mjs'])assert.equal((await fetch(base+path)).status,404);});
 
 test('Portuguese brand and plan equivalents',async()=>{const html=await(await fetch(base)).text();assert.match(html,/PULSO DIGITAL/);assert.ok(!html.includes('Pulso Labs'));assert.ok(!html.includes('PULSO LABS'));assert.ok(html.includes('R$ 39,98 por mês'));assert.ok(html.includes('R$ 33,33 por mês'));});
+
+test('accessible mobile menu and search reset markup',async()=>{const html=await(await fetch(base)).text();assert.match(html,/id="main-nav"/);assert.match(html,/id="menu-toggle"[^>]*aria-expanded="false"[^>]*aria-controls="main-nav"/);assert.match(html,/id="reset-filter"/);assert.match(html,/id="results-count" role="status"/);});
