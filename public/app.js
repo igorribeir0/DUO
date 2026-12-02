@@ -14,7 +14,6 @@ for(const button of dialog.querySelectorAll("[data-close-dialog]"))button.addEve
 // Retire only the old DUO root worker after this storefront replaces the same domain.
 if("serviceWorker" in navigator){navigator.serviceWorker.getRegistrations().then(regs=>Promise.all(regs.filter(reg=>[reg.active,reg.waiting,reg.installing].some(w=>w&&new URL(w.scriptURL).pathname==="/duo-sw.js")).map(reg=>reg.unregister()))).catch(()=>{});}
 
-document.querySelector("#sports-link").addEventListener("click",()=>{selected="Esportes";search.value="";render();});
 
 // Responsive navigation with keyboard support; desktop links stay visible.
 const menuToggle=document.querySelector("#menu-toggle");

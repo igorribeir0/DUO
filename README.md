@@ -21,9 +21,9 @@ Antes de publicar: confirmar nome comercial, produtos, regras legais aplicáveis
 
 A suíte inclui testes de catálogo e HTTP. O workflow CI roda os testes, valida a sintaxe e verifica o container. A prévia tem noindex e robots.txt. O script /duo-sw.js desregistra o worker antigo sem apagar dados do navegador. O corte do domínio deve ser feito somente depois de validar o build, preservar o banco e configurar o isolamento de segredos. Os testes não substituem uma verificação em navegadores reais.
 
-## Planos demonstrativos
+## Valores de referência
 
-A área de planos contém quatro cartões: mensal, semestral, anual e configuração assistida (taxa única). Valores previstos: mensal R$ 47,90; semestral R$ 239,90; anual R$ 399,90; configuração assistida R$ 39,90. Todos os botões de pagamento permanecem desabilitados. Os planos semestral e anual equivalem a R$ 39,98 e R$ 33,33 por mês, respectivamente, considerando o preço total do período. Layout responsivo com 4, 2 ou 1 coluna(s).
+Três cartões sem contratação: Básico R$ 47,00 (30 dias), VIP R$ 97,00 (mensal), Elite R$ 297,00 (acesso vitalício proposto). Nenhum benefício de sinais, mentoria, atualização vitalícia ou desconto anunciado como disponível. A política de reembolso precisa ser real e operacional antes de ser publicada.
 
 ## Proteções da aplicação
 
@@ -37,11 +37,9 @@ Nome solicitado para o serviço esportivo proposto: **Tips Exclusivas de Apostas
 
 Menu responsivo com abertura por botão, fechamento via Escape e links para todas as seções. Contagem de resultados e limpeza de filtros. A navegação e os controles interativos ainda exigem validação em navegador real; a suíte HTTP verifica a presença do markup.
 
-## Identidade dos planos na prévia
+## Página simplificada
 
-Básico (mensal), VIP (semestral), Elite (anual) e configuração assistida opcional. Preços demonstrativos anteriores preservados; destaque visual no VIP, maior economia por mês no Elite. O título público descreve as ferramentas educacionais efetivamente presentes. Não há contratação, grupos VIP ativos, depoimentos ou desempenho fictício apresentado como real.
-
-A demonstração de partidas fictícias foi retirada a pedido do titular. A página mantém apenas o catálogo, planos e informações de disponibilidade, sem teste gratuito ou contratação ativa.
+Removidas a demonstração interativa, a seção esportiva e a descrição de entrega por e-mail. Nenhuma venda ativa.
 
 ## FAQ e comunicação
 
