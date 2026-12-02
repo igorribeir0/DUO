@@ -145,7 +145,7 @@ public sealed class AdminController(DuoDbContext db, OwnerAdmin admin, SignInMan
             .OrderBy(x=>x.CreatedAt).ThenBy(x=>x.Id).Take(100)
             .Select(x=>new{x.Id,x.UserId,x.Kind,x.Message,x.Status,x.CreatedAt,x.UpdatedAt}).ToListAsync(ct);
         if(!Allowed)return Unauthorized();
-        return Ok(rows);
+        return Ok(new {tickets=rows,erasureEnabled=configuration.GetValue<bool>("Duo:Admin:AllowAccountErasure")});
     }
 
     [HttpPost("support/{id:guid}/reply")]
