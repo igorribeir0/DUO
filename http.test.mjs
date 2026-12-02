@@ -14,3 +14,5 @@ test('health and readiness',async()=>{for(const path of ['/health','/ready']){co
 test('old API is not exposed',async()=>{assert.equal((await fetch(base+'/api/auth/me')).status,404);assert.equal((await fetch(base+'/api/auth/login',{method:'POST'})).status,405);});
 test('head and unknown routes',async()=>{const res=await fetch(base,{method:'HEAD'});assert.equal(res.status,200);assert.equal(await res.text(),'');assert.equal((await fetch(base+'/unknown')).status,404);});
 test('preview is not intended for indexing',async()=>{assert.match(await(await fetch(base+'/robots.txt')).text(),/Disallow: \//);assert.match(await(await fetch(base)).text(),/noindex,nofollow/);});
+
+test('pricing preview has four plans and no enabled purchase',async()=>{const html=await(await fetch(base)).text();assert.match(html,/id="planos"/);for(const label of ['ASSINATURA MENSAL','ASSINATURA SEMESTRAL','ASSINATURA ANUAL','taxa única'])assert.ok(html.includes(label));assert.equal((html.match(/class="plan-cta" disabled/g)||[]).length,4);});

@@ -20,3 +20,7 @@ Antes de publicar: confirmar nome comercial, produtos, regras legais aplicáveis
 ## Validação e transição
 
 A suíte inclui testes de catálogo e HTTP. O workflow CI roda os testes, valida a sintaxe e verifica o container. A prévia tem noindex e robots.txt. O script /duo-sw.js desregistra o worker antigo sem apagar dados do navegador. O corte do domínio deve ser feito somente depois de validar o build, preservar o banco e configurar o isolamento de segredos. Os testes não substituem uma verificação em navegadores reais.
+
+## Planos demonstrativos
+
+A área de planos contém quatro cartões: mensal, semestral, anual e configuração assistida (taxa única). Os valores são indefinidos; todos os botões de pagamento permanecem desabilitados. Layout responsivo com 4, 2 ou 1 coluna(s).
