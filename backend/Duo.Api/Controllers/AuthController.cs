@@ -51,7 +51,7 @@ public class AuthController : ControllerBase
         [FromServices] IWebHostEnvironment environment)
     {
         // Never expose unverified self-registration in production.
-        if (!_email.RegistrationAllowed(environment))
+        if (!_email.RegistrationAllowed(environment, request.Email))
         {
             return StatusCode(403, new { message = "Cadastro fechado durante o piloto." });
         }
