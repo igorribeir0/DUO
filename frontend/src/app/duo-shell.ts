@@ -37,6 +37,19 @@ interface BillCalendarData {
   month: string; today: string; payable: number; receivable: number;
   overduePayable: number; overdueReceivable: number; overdueCount: number; bills: ScheduledBill[];
 }
+interface AdminAccount {
+  userId: string; name: string; email: string | null; emailConfirmed: boolean;
+  active: boolean; createdAt: string; lockoutEnd: string | null;
+}
+interface AdminDetails {
+  account: AdminAccount & { updatedAt: string | null; accessFailedCount: number; twoFactorEnabled: boolean; hasPassword: boolean };
+  maintenanceEnabled: boolean;
+  wallets: number; transactions: number; categories: number; loans: number; linked: boolean;
+}
+interface AdminOverview {
+  accounts: number; activeAccounts: number; confirmedAccounts: number; newToday: number;
+  linkedCouples: number; wallets: number; transactions: number; loans: number; emailConfigured: boolean;
+}
 interface AuthResponse {
   userId: string;
   name: string;
@@ -219,7 +232,20 @@ export class DuoShell {
   newPassword = '';
   confirmNewPassword = '';
   exportPassword = '';
-  tab: 'home' | 'finance' | 'couple' | 'loans' | 'account' | 'insights' | 'cards' | 'goals' | 'bills' | 'plus' = 'home';
+  tab: 'home' | 'finance' | 'couple' | 'loans' | 'account' | 'insights' | 'cards' | 'goals' | 'bills' | 'plus' | 'admin' = 'home';
+  readonly adminAvailable = signal(false);
+  readonly adminUnlocked = signal(false);
+  readonly adminBusy = signal(false);
+  readonly adminOverview = signal<AdminOverview | null>(null);
+  readonly adminResults = signal<{ total: number; page: number; pageSize: number; users: AdminAccount[] } | null>(null);
+  readonly adminDetails = signal<AdminDetails | null>(null);
+  adminPassword = '';
+  adminCode = '';
+  adminQuery = '';
+  adminReason = '';
+  private adminToken = '';
+  private adminGeneration = 0;
+  private adminTimer: ReturnType<typeof setTimeout> | undefined;
   readonly bills = signal<BillCalendarData | null>(null);
   billsMonth = '';
   billFilter: 'all' | 'pending' | 'settled' | 'overdue' | 'cancelled' = 'all';
@@ -312,6 +338,7 @@ export class DuoShell {
     return total > 0 ? this.chartWidth(income / total * 100) : 0;
   }
 
+  readonly myUserId = signal('');
   toggleBalance(): void {
     this.balanceHidden.update(value => !value);
   }
@@ -904,6 +931,130 @@ export class DuoShell {
     } catch { this.error.set('Copie o código manualmente pelo campo do convite.'); }
   }
 
+  private async discoverAdmin(session: number): Promise<void> {
+    try {
+      const data = await firstValueFrom(this.http.get<{ available: boolean }>('/api/admin/status', this.authHeaders()));
+      if (session === this.session) this.adminAvailable.set(data.available === true);
+    } catch {
+      if (session === this.session) this.adminAvailable.set(false);
+    }
+  }
+
+  openAdmin(): void {
+    if (!this.adminAvailable() || this.loading()) return;
+    this.selectTab('admin');
+  }
+
+  private adminHeaders(token = this.adminToken) {
+    return { headers: new HttpHeaders({ Authorization: 'Bearer ' + this.accessToken, 'X-Duo-Admin-Session': token }) };
+  }
+
+  closeAdmin(): void {
+    const headers = this.adminHeaders();
+    const hadToken = !!this.adminToken;
+    ++this.adminGeneration;
+    clearTimeout(this.adminTimer);
+    this.adminToken = '';
+    this.adminUnlocked.set(false);
+    this.adminBusy.set(false);
+    this.adminOverview.set(null);
+    this.adminResults.set(null);
+    this.adminDetails.set(null);
+    this.adminPassword = '';
+    this.adminCode = '';
+    this.adminQuery = '';
+    this.adminReason = '';
+    if (hadToken) void firstValueFrom(this.http.post('/api/admin/lock', {}, headers)).catch(() => {});
+  }
+
+  async unlockAdmin(): Promise<void> {
+    if (!this.adminAvailable() || this.adminBusy() || this.tab !== 'admin' || !this.adminPassword || !/^\d{6}$/.test(this.adminCode)) return;
+    const generation = this.adminGeneration;
+    const session = this.session;
+    const auth = this.authHeaders();
+    this.adminBusy.set(true);
+    this.error.set('');
+    try {
+      const result = await firstValueFrom(this.http.post<{ token: string; expiresAt: string }>('/api/admin/unlock',
+        { password: this.adminPassword, code: this.adminCode }, auth));
+      if (session !== this.session || generation !== this.adminGeneration || this.tab !== 'admin') {
+        void firstValueFrom(this.http.post('/api/admin/lock', {}, { headers: auth.headers.set('X-Duo-Admin-Session', result.token) })).catch(() => {});
+        return;
+      }
+      const ttl = Date.parse(result.expiresAt) - Date.now();
+      if (!Number.isFinite(ttl) || ttl <= 0) return this.invalid('Sessão administrativa expirada.');
+      this.adminToken = result.token;
+      this.adminUnlocked.set(true);
+      this.adminTimer = setTimeout(() => {
+        this.closeAdmin();
+        this.notice.set('Sessão administrativa encerrada. Autentique-se novamente.');
+      }, Math.min(ttl, 300000));
+    } catch (error: unknown) {
+      if (generation === this.adminGeneration && session === this.session) this.error.set(this.message(error));
+    } finally {
+      if (generation === this.adminGeneration && session === this.session) {
+        this.adminPassword = '';
+        this.adminCode = '';
+        this.adminBusy.set(false);
+      }
+    }
+  }
+
+  private async adminRead<T>(path: string, body: object, apply: (result: T) => void): Promise<void> {
+    if (!this.adminUnlocked() || this.tab !== 'admin' || this.adminBusy()) return;
+    if (this.adminReason.trim().length < 8) return this.invalid('Informe o motivo da consulta, sem senhas ou dados desnecessários.');
+    const generation = this.adminGeneration;
+    const session = this.session;
+    this.adminBusy.set(true);
+    this.error.set('');
+    this.notice.set('');
+    try {
+      const data = await firstValueFrom(this.http.post<T>('/api/admin/' + path, { ...body, reason: this.adminReason.trim() }, this.adminHeaders()));
+      if (generation === this.adminGeneration && session === this.session) apply(data);
+    } catch (error: unknown) {
+      if (generation === this.adminGeneration && session === this.session) {
+        if (error instanceof HttpErrorResponse && [401, 403].includes(error.status)) this.closeAdmin();
+        this.error.set(this.message(error));
+      }
+    } finally {
+      if (generation === this.adminGeneration && session === this.session) this.adminBusy.set(false);
+    }
+  }
+
+  loadAdminOverview(): void {
+    void this.adminRead<AdminOverview>('overview', {}, data => this.adminOverview.set(data));
+  }
+  searchAdminUsers(page = 1): void {
+    this.adminDetails.set(null);
+    this.adminResults.set(null);
+    void this.adminRead<{ total: number; page: number; pageSize: number; users: AdminAccount[] }>('users/search',
+      { query: this.adminQuery.trim(), page }, data => this.adminResults.set(data));
+  }
+  viewAdminUser(id: string): void {
+    this.adminDetails.set(null);
+    void this.adminRead<AdminDetails>('users/' + id + '/details', {}, data => this.adminDetails.set(data));
+  }
+  sendAdminRecovery(id: string): void {
+    if (!window.confirm('Enviar link de recuperação somente ao e-mail cadastrado? O cliente escolherá a senha.')) return;
+    void this.adminRead<{ message: string }>('users/' + id + '/send-recovery', {}, data => this.notice.set(data.message));
+  }
+
+  maintainAdminUser(id: string, operation: 'revoke-sessions' | 'unlock-account' | 'require-password-reset'): void {
+    const detail = this.adminDetails();
+    if (!detail?.maintenanceEnabled || detail.account.userId !== id || this.adminBusy()) return;
+    const descriptions = {
+      'revoke-sessions': 'Revogar as sessões atuais desta conta?',
+      'unlock-account': 'Remover o bloqueio e zerar as tentativas falhas desta conta?',
+      'require-password-reset': 'Invalidar a senha atual e encerrar as sessões? O titular precisará criar outra senha pelo e-mail confirmado. Se o envio falhar, será preciso reenviar a recuperação.'
+    };
+    if (!window.confirm(descriptions[operation] + '\nConta: ' + detail.account.email)) return;
+    void this.adminRead<{ message: string; recoverySent: boolean | null }>(
+      'users/' + id + '/maintenance/' + operation, { confirmUserId: id }, result => {
+        this.adminDetails.set(null);
+        this.notice.set(result.message + ' Consulte os detalhes novamente.');
+      });
+  }
+
   private authHeaders() {
     return { headers: new HttpHeaders({ Authorization: 'Bearer ' + this.accessToken }) };
   }
@@ -1015,6 +1166,9 @@ export class DuoShell {
       await this.refresh();
       if (session !== this.session) return;
       this.userName.set(auth.name);
+      this.myUserId.set(auth.userId);
+      await this.discoverAdmin(session);
+      if (session !== this.session) return;
       const ttl = Date.parse(auth.expiresAt) - Date.now();
       if (!Number.isFinite(ttl) || ttl <= 0) {
         this.logout();
@@ -1072,6 +1226,8 @@ export class DuoShell {
   }
 
   logout(): void {
+    this.closeAdmin();
+    this.adminAvailable.set(false);
     this.balanceHidden.set(false);
     this.session++;
     clearTimeout(this.expiryTimer);
@@ -1089,6 +1245,7 @@ export class DuoShell {
     this.confirmNewPassword = '';
     this.exportPassword = '';
     this.userName.set('');
+    this.myUserId.set('');
     this.dashboard.set(null);
     this.discardPhoto();
     this.clearSharedPhotos();
@@ -1190,6 +1347,8 @@ export class DuoShell {
 
   selectTab(tab: typeof this.tab): void {
     if (this.loading()) return;
+    if (tab === 'admin' && !this.adminAvailable()) return;
+    if (this.tab === 'admin' && tab !== 'admin') this.closeAdmin();
     this.clearCoupleSummary();
     this.insights.set(null);
     this.insightsMessage.set('');
