@@ -28,3 +28,7 @@ A área de planos contém quatro cartões: mensal, semestral, anual e configura�
 ## Proteções da aplicação
 
 CSP restritiva, bloqueio de framing, Permissions-Policy, CORP, COOP, no-referrer, HSTS na produção HTTPS, limites de tempo e lista explícita de arquivos públicos. Sem formulários, rastreadores próprios ou acesso ao banco. A hospedagem pode manter registros técnicos. O Dockerfile executa a suíte antes de produzir a imagem final; o runtime não inclui os arquivos de teste. Antes de vendas, publicar identificação legal do fornecedor, termos, política de privacidade e revisar requisitos aplicáveis. Não é auditoria independente nem garantia de anonimato.
+
+## Registro interno de nomenclatura
+
+Nome solicitado para o serviço esportivo proposto: **Tips Exclusivas de Apostas Esportivas**. Trata-se de uma denominação de planejamento, não de um produto disponível. Não incluir na oferta comercial, publicidade ou checkout enquanto não houver confirmação jurídica de permissibilidade.
