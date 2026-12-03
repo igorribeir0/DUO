@@ -1,63 +1,56 @@
-# DUO
+# DUO — organização financeira pessoal e a dois
 
-Minha vida financeira. Nossa vida financeira.
+Projeto de portfólio Full Stack para administração de finanças individuais e compartilhadas. Cada usuário tem sua própria conta e escolhe o que compartilhar.
 
-Plataforma de organização financeira individual e compartilhada. Cada pessoa mantém conta própria e escolhe o que compartilha com o parceiro.
-
-## Funcionalidades da release candidata
+## Funcionalidades
 
 - Dashboard, receitas, despesas, categorias, carteiras e transferências.
-- Convite de casal, painel compartilhado e encerramento do vínculo.
-- Empréstimos, devoluções, perdões e histórico de operações.
-- Cartões, compras parceladas, faturas, contas a pagar/receber e calendário.
-- Metas pessoais e compartilhadas, orçamentos, alertas e evolução financeira.
-- Relatórios, Excel, impressão/PDF pelo navegador e exportação dos dados da conta.
-- Fotos privadas, personalização e interface PWA para celular.
-- Cadastro, verificação de e-mail, recuperação de senha, suporte e solicitação de exclusão.
-- Administração restrita, cortesias e integração de assinatura preparada, não ativa.
-- Lembretes opcionais por e-mail, sujeitos à configuração e validação do provedor.
+- Convites de casal, painel compartilhado e encerramento do vínculo.
+- Empréstimos, devoluções, perdões e histórico.
+- Cartões, compras parceladas, faturas, contas a pagar e receber, calendário.
+- Metas, orçamento, planejamento e indicadores financeiros.
+- Relatórios, exportação de dados, personalização e interface PWA.
+- Autenticação com ASP.NET Identity, JWT, verificação de e-mail e recuperação de senha.
+- Administração restrita e infraestrutura de assinatura preparada, sem cobrança habilitada por esta cópia.
 
-## Modelo comercial
+## Tecnologias
 
-Não existe plano Free. Individual é uma conta; Casal são duas contas independentes com desconto. O proprietário pode conceder passes de cortesia revogáveis, com validade definida ou permanente. O vínculo financeiro não depende do vínculo de cobrança. A fase piloto não é um plano comercial gratuito.
+.NET 10, C#, ASP.NET Core, EF Core, PostgreSQL, Angular, TypeScript, xUnit e Docker.
 
-## Stack e estrutura
+## Estrutura
 
-.NET 10, ASP.NET Core, EF Core, Identity, PostgreSQL, Angular, PWA, xUnit, Docker e Railway.
-
-- `backend/Duo.Api`: API e hospedagem do frontend.
-- `backend/Duo.Application`, `Duo.Domain`, `Duo.Infrastructure`: aplicação, domínio e persistência.
+- `backend/Duo.Api`: API REST.
+- `backend/Duo.Domain`: entidades e regras de domínio.
+- `backend/Duo.Application`: camada de aplicação.
+- `backend/Duo.Infrastructure`: persistência e Identity.
 - `backend/Duo.Tests`: testes automatizados.
-- `frontend`: aplicativo Angular.
-- `deploy`: instruções operacionais.
-- `scripts/ci-smoke.py`: regressão HTTP em banco descartável.
+- `frontend`: aplicação Angular.
+- `scripts`: scripts de desenvolvimento e validação.
 
-## Validação
+## Executar localmente
 
-Use um banco PostgreSQL de desenvolvimento separado, configurações locais e segredos fora do Git. Nunca use o banco de produção para testes.
+Requisitos: SDK .NET 10, Node.js 24 e PostgreSQL de desenvolvimento. Configure a conexão do banco e uma chave JWT forte com variáveis de ambiente ou .NET User Secrets. Use somente valores locais e dados fictícios.
 
 ```bash
 cd backend
 dotnet build Duo.Api/Duo.Api.csproj
 dotnet test Duo.Tests/Duo.Tests.csproj
 dotnet ef database update --project Duo.Infrastructure --startup-project Duo.Api
-cd ../frontend
-npm ci
-npm run build
+dotnet run --project Duo.Api
 ```
 
-A workflow [release-validation](.github/workflows/release-validation.yml) valida a release em PostgreSQL descartável. Acompanhe o resultado do commit atual; código versionado não significa testes aprovados.
+Em outro terminal:
 
-## Estado de lançamento
+```bash
+cd frontend
+npm ci
+npm start
+```
 
-Release candidata em `release/public-pilot-v1` ([PR #23](https://github.com/igorribeir0/DUO/pull/23)). A produção usa `main`, não esta branch. Não promover sem backup/restauração comprovados, CI verde e revisão dos gates.
+Confira a porta do backend no proxy de desenvolvimento. Configure integrações opcionais separadamente; mantenha cobrança real e administração online desativadas. Esta versão de portfólio não inclui dados reais, backups ou configuração do ambiente hospedado. O endereço administrativo de exemplo não identifica um serviço ativo.
 
-- [Operação pré-pagamento](deploy/PREPAYMENT-OPERATIONS.md)
-- [Gate de lançamento e backup](deploy/PUBLIC-LAUNCH.md)
-- [Assinaturas e Stripe](deploy/MEMBERSHIP.md)
-- [Admin online e Cloudflare Access](deploy/ONLINE-ADMIN.md)
-- [Revisão jurídica](deploy/LEGAL-REVIEW.md)
+## Segurança
 
-Manter cobrança real, admin online e cadastro comercial desativados até seus respectivos gates. Não publicar chaves, dumps, tokens ou credenciais.
+Não publique chaves, tokens, senhas, arquivos de ambiente, volumes ou dados de usuários. Execute uma auditoria de segredos e revise o conteúdo antes de tornar qualquer repositório público. Os testes desta cópia precisam ser executados no ambiente local; a preparação não equivale a auditoria independente.
 
 Todos os direitos reservados.

@@ -67,7 +67,7 @@ public sealed class AdminAccessTokenTests
         var expiry=DateTime.UtcNow.AddMinutes(2);
         var valid=Token(audience,email,"app",expiry,key);
         Assert.True(await Check(AdminAccessGate.AdminHost,valid));
-        Assert.False(await Check("duolei.com.br",valid));
+        Assert.False(await Check("example.test",valid));
         Assert.False(await Check(AdminAccessGate.AdminHost,null));
         Assert.False(await Check(AdminAccessGate.AdminHost,Token("wrong",email,"app",expiry,key)));
         Assert.False(await Check(AdminAccessGate.AdminHost,Token(audience,"other@example.test","app",expiry,key)));

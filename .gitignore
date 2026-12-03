@@ -510,3 +510,19 @@ obj/
 
 # Logs
 *.log
+
+# Local credentials, key stores and database backups
+.envrc
+.pgpass
+.netrc
+*.p12
+*.jks
+*.sqlite
+*.sqlite3
+*.db
+*.dump
+*.bak
+*.backup
+*.sql.gz
+*.dump.gz
+secrets.local.json

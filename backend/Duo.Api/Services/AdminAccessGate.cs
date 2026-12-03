@@ -8,7 +8,7 @@ namespace Duo.Api.Services;
 // Origin-side gate: a Host header, unsigned email header or Cloudflare cookie is not proof.
 public sealed class AdminAccessGate(HttpClient http, IConfiguration config, IWebHostEnvironment env)
 {
-    public const string AdminHost = "admin.duolei.com.br";
+    public const string AdminHost = "admin.example.test";
     private readonly SemaphoreSlim refresh = new(1,1);
     private JsonWebKeySet? keys;
     private DateTimeOffset fetched;
