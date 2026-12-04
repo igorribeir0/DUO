@@ -36,6 +36,8 @@ public class DuoDbContext
 
     public DbSet<LoanEvent> LoanEvents => Set<LoanEvent>();
 
+    public DbSet<ScheduledBill> ScheduledBills => Set<ScheduledBill>();
+
     protected override void OnModelCreating(
         ModelBuilder builder)
     {
@@ -51,6 +53,18 @@ public class DuoDbContext
         builder.Entity<Loan>().ToTable("Loans");
         builder.Entity<LoanItem>().ToTable("LoanItems");
         builder.Entity<LoanEvent>().ToTable("LoanEvents");
+
+        builder.Entity<ScheduledBill>(entity =>
+        {
+            entity.ToTable("ScheduledBills");
+            entity.Property(x => x.Description).IsRequired().HasMaxLength(250);
+            entity.Property(x => x.Amount).HasPrecision(18, 2);
+            entity.Property(x => x.UpdatedAt).IsConcurrencyToken();
+            entity.HasIndex(x => new { x.UserId, x.SeriesId, x.Occurrence }).IsUnique();
+            entity.HasIndex(x => new { x.UserId, x.DueDate });
+            entity.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<Category>().WithMany().HasForeignKey(x => x.CategoryId).OnDelete(DeleteBehavior.Restrict);
+        });
 
         builder.Entity<ApplicationUser>(entity =>
         {
@@ -123,6 +137,10 @@ public class DuoDbContext
 
             entity.Property(x => x.Notes)
                 .HasMaxLength(1000);
+
+            entity.HasOne<ScheduledBill>().WithMany().HasForeignKey(x => x.ScheduledBillId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasIndex(x => x.ScheduledBillId).IsUnique()
+                .HasFilter("\"ScheduledBillId\" IS NOT NULL AND \"IsConfirmed\" = TRUE");
 
             entity.HasOne(x => x.Wallet)
                 .WithMany(x => x.Transactions)
