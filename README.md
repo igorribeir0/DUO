@@ -1,5 +1,7 @@
 # DUO — Gestão financeira pessoal e compartilhada
 
+**English overview:** Personal and shared finance management portfolio project, built with ASP.NET Core, Angular, PostgreSQL and Docker. Demonstration project; not a live financial service.
+
 Projeto de portfólio de desenvolvimento full stack. O DUO explora a organização das finanças individuais e de casais, preservando a autonomia de cada participante.
 
 > Projeto demonstrativo e experimental. O repositório não disponibiliza contas, credenciais, chaves de API, banco de produção ou acesso a dados reais. Não é um serviço financeiro ativo oferecido por este README.
